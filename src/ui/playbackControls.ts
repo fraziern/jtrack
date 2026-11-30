@@ -2,17 +2,28 @@ import { formatTimeSec } from './format';
 
 export const playbackRates = [0.1, 0.25, 0.5, 1, 1.5, 2] as const;
 
-interface PlaybackControlsElements {
+export interface PlaybackControlsElements {
   playButton: HTMLButtonElement;
   seekSlider: HTMLInputElement;
   timeLabel: HTMLElement;
   rateSelect: HTMLSelectElement;
 }
 
+/** Elements that handle Space themselves (activation, typing, opening a list). */
+function handlesSpaceItself(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLButtonElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+  );
+}
+
 /** Play/pause, seek and playback-rate controls bound to one <video> at a time. */
 export class PlaybackControls {
   private video: HTMLVideoElement | null = null;
   private isScrubbing = false;
+  private readonly listeners = new AbortController();
 
   constructor(private readonly el: PlaybackControlsElements) {
     for (const rate of playbackRates) {
@@ -23,40 +34,89 @@ export class PlaybackControls {
       el.rateSelect.append(option);
     }
 
-    el.playButton.addEventListener('click', () => {
-      this.togglePlay();
-    });
-    el.seekSlider.addEventListener('pointerdown', () => {
-      this.isScrubbing = true;
-    });
-    el.seekSlider.addEventListener('input', () => {
-      if (this.video !== null) this.video.currentTime = Number(el.seekSlider.value);
-    });
-    el.seekSlider.addEventListener('change', () => {
-      this.isScrubbing = false;
-    });
-    el.rateSelect.addEventListener('change', () => {
-      if (this.video !== null) this.video.playbackRate = Number(el.rateSelect.value);
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
-        e.preventDefault();
+    const opts = { signal: this.listeners.signal };
+    el.playButton.addEventListener(
+      'click',
+      () => {
         this.togglePlay();
-      }
-    });
-    this.setEnabled(false);
+      },
+      opts,
+    );
+    el.seekSlider.addEventListener(
+      'pointerdown',
+      () => {
+        this.isScrubbing = true;
+      },
+      opts,
+    );
+    el.seekSlider.addEventListener(
+      'input',
+      () => {
+        if (this.video !== null) this.video.currentTime = Number(el.seekSlider.value);
+      },
+      opts,
+    );
+    // A click without movement fires no `change`, so end scrubbing on any pointer release.
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      document.addEventListener(
+        type,
+        () => {
+          this.isScrubbing = false;
+        },
+        opts,
+      );
+    }
+    el.rateSelect.addEventListener(
+      'change',
+      () => {
+        if (this.video !== null) this.video.playbackRate = Number(el.rateSelect.value);
+      },
+      opts,
+    );
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code === 'Space' && !handlesSpaceItself(e.target)) {
+          e.preventDefault();
+          this.togglePlay();
+        }
+      },
+      opts,
+    );
+    this.reset();
   }
 
   attach(video: HTMLVideoElement): void {
+    this.detach();
     this.video = video;
     video.playbackRate = Number(this.el.rateSelect.value);
-    video.addEventListener('play', this.updatePlayButton);
-    video.addEventListener('pause', this.updatePlayButton);
-    video.addEventListener('ended', this.updatePlayButton);
-    this.el.seekSlider.max = String(video.duration);
+    for (const type of ['play', 'pause', 'ended'] as const) {
+      video.addEventListener(type, this.updatePlayButton);
+    }
+    video.addEventListener('durationchange', this.updateDuration);
+    this.updateDuration();
     this.setEnabled(true);
     this.updatePlayButton();
     this.updateTime(video.currentTime);
+  }
+
+  /** Unbinds the current video and returns the controls to their disabled, empty state. */
+  detach(): void {
+    const video = this.video;
+    if (video !== null) {
+      for (const type of ['play', 'pause', 'ended'] as const) {
+        video.removeEventListener(type, this.updatePlayButton);
+      }
+      video.removeEventListener('durationchange', this.updateDuration);
+    }
+    this.video = null;
+    this.reset();
+  }
+
+  /** Removes all listeners, including the document-level ones. */
+  destroy(): void {
+    this.detach();
+    this.listeners.abort();
   }
 
   /** Call on every drawn frame so the slider and time label track the presented frame. */
@@ -78,10 +138,25 @@ export class PlaybackControls {
     }
   }
 
+  /** Duration can be Infinity/NaN (e.g. MediaRecorder .webm) until the browser learns it. */
+  private readonly updateDuration = (): void => {
+    const durationSec = this.video?.duration ?? 0;
+    this.el.seekSlider.max = String(Number.isFinite(durationSec) ? durationSec : 0);
+  };
+
   private readonly updatePlayButton = (): void => {
     const playing = this.video !== null && !this.video.paused && !this.video.ended;
     this.el.playButton.textContent = playing ? 'Pause' : 'Play';
   };
+
+  private reset(): void {
+    this.isScrubbing = false;
+    this.el.seekSlider.max = '0';
+    this.el.seekSlider.value = '0';
+    this.el.timeLabel.textContent = `${formatTimeSec(0)} / ${formatTimeSec(0)}`;
+    this.el.playButton.textContent = 'Play';
+    this.setEnabled(false);
+  }
 
   private setEnabled(enabled: boolean): void {
     this.el.playButton.disabled = !enabled;

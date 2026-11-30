@@ -94,8 +94,8 @@ Each step is small, self-contained, and ends with a **Done when** check that can
   *Done when:* the HUD fps matches the clip's frame rate (±1) and `mediaTimeSec` increases steadily (also checked while paused/seeking).
 - **0.4 Camera source + mirror.** A `FrameSource` interface with `VideoFileSource` and `CameraSource` implementations, plus a source switcher. A mirror toggle applies only to display. A debug marker is drawn at a fixed *unmirrored* coordinate.
   *Done when:* the live camera works; with mirror on/off the debug marker stays on the same physical spot in the image.
-- **0.5 Record fixtures.** Record clips into `fixtures-private/` following [docs/recording-fixtures.md](docs/recording-fixtures.md) (camera settings, framing, shot list, naming, clip log). Minimum to start: shots A1, A2, C1.
-  *Done when:* every recorded clip plays in the app via 0.2 at its native fps (~60) and is listed in `fixtures-private/README.md`.
+- **0.5 Record fixtures.** Record clips into `fixtures-private/` following [docs/recording-fixtures.md](docs/recording-fixtures.md) (camera settings, framing, shot list, naming, clip log). Shots A1, A2 and C1 are enough to start M1 work; the rest are needed before M2 is signed off.
+  *Done when:* shots A1–A3 (lights on), B1 (dim), C1 (stops/drops) and D1 (throws leaving the frame) are recorded, play in the app via 0.2 at their native fps (~60), and are listed in `fixtures-private/README.md`. E1/F1 are only needed for M4.
 
 ### M1 — Detection
 

@@ -1,0 +1,89 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PlaybackControls, type PlaybackControlsElements } from './playbackControls';
+
+let controls: PlaybackControls | null = null;
+
+afterEach(() => {
+  controls?.destroy();
+  controls = null;
+  document.body.innerHTML = '';
+});
+
+function setup(durationSec = 10): {
+  el: PlaybackControlsElements;
+  video: HTMLVideoElement;
+  playSpy: ReturnType<typeof vi.fn>;
+} {
+  const el: PlaybackControlsElements = {
+    playButton: document.createElement('button'),
+    seekSlider: document.createElement('input'),
+    timeLabel: document.createElement('span'),
+    rateSelect: document.createElement('select'),
+  };
+  el.seekSlider.type = 'range';
+  el.seekSlider.step = 'any';
+  document.body.append(el.playButton, el.seekSlider, el.timeLabel, el.rateSelect);
+
+  const video = document.createElement('video');
+  Object.defineProperty(video, 'duration', {
+    value: durationSec,
+    configurable: true,
+    writable: true,
+  });
+  const playSpy = vi.fn(() => Promise.resolve());
+  video.play = playSpy;
+
+  controls = new PlaybackControls(el);
+  return { el, video, playSpy };
+}
+
+describe('PlaybackControls', () => {
+  it('starts disabled and enables on attach with the clip duration', () => {
+    const { el, video } = setup(10);
+    expect(el.playButton.disabled).toBe(true);
+    controls?.attach(video);
+    expect(el.playButton.disabled).toBe(false);
+    expect(el.seekSlider.max).toBe('10');
+  });
+
+  it('a click on the slider without movement does not freeze it', () => {
+    const { el, video } = setup();
+    controls?.attach(video);
+    el.seekSlider.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    controls?.updateTime(3);
+    expect(el.seekSlider.value).toBe('0'); // scrubbing: frame updates must not move the thumb
+    document.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    controls?.updateTime(4);
+    expect(el.seekSlider.value).toBe('4');
+  });
+
+  it('detach disables the controls and clears the old clip', () => {
+    const { el, video } = setup(10);
+    controls?.attach(video);
+    controls?.updateTime(5);
+    controls?.detach();
+    expect(el.playButton.disabled).toBe(true);
+    expect(el.seekSlider.max).toBe('0');
+    expect(el.seekSlider.value).toBe('0');
+    expect(el.timeLabel.textContent).toBe('0:00.000 / 0:00.000');
+  });
+
+  it('Space toggles playback once, but not when a button has focus', () => {
+    const { el, video, playSpy } = setup();
+    controls?.attach(video);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    el.playButton.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    expect(playSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles an infinite duration until the real one is known', () => {
+    const { el, video } = setup(Number.POSITIVE_INFINITY);
+    controls?.attach(video);
+    expect(el.seekSlider.max).toBe('0');
+    Object.defineProperty(video, 'duration', { value: 7.5 });
+    video.dispatchEvent(new Event('durationchange'));
+    expect(el.seekSlider.max).toBe('7.5');
+  });
+});

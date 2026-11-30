@@ -1,4 +1,4 @@
-import { VideoFileSource, type VideoInfo } from './capture/videoFileSource';
+import { LoadSupersededError, VideoFileSource, type VideoInfo } from './capture/videoFileSource';
 import { PlaybackControls } from './ui/playbackControls';
 import { VideoCanvas } from './ui/videoCanvas';
 
@@ -34,6 +34,7 @@ function showMessage(text: string, isError: boolean): void {
 
 async function openClip(load: () => Promise<VideoInfo>): Promise<void> {
   videoCanvas.detach();
+  controls.detach();
   showMessage('Loading…', false);
   try {
     const info = await load();
@@ -43,6 +44,7 @@ async function openClip(load: () => Promise<VideoInfo>): Promise<void> {
     canvas.hidden = false;
     canvas.title = `${info.name} — ${String(info.widthPx)}×${String(info.heightPx)}`;
   } catch (err) {
+    if (err instanceof LoadSupersededError) return; // a newer clip is loading; it owns the UI now
     showMessage(err instanceof Error ? err.message : String(err), true);
   }
 }
@@ -53,15 +55,22 @@ fileInput.addEventListener('change', () => {
   fileInput.value = '';
 });
 
-stage.addEventListener('dragover', (e) => {
-  e.preventDefault();
+// Stop a file dropped anywhere else (e.g. the toolbar) from navigating the tab to it.
+for (const type of ['dragover', 'drop'] as const) {
+  document.addEventListener(type, (e) => {
+    e.preventDefault();
+  });
+}
+stage.addEventListener('dragover', () => {
   stage.classList.add('drag-over');
 });
-stage.addEventListener('dragleave', () => {
-  stage.classList.remove('drag-over');
+stage.addEventListener('dragleave', (e) => {
+  // dragleave also fires when moving onto a child element; only clear when leaving the stage.
+  if (!(e.relatedTarget instanceof Node && stage.contains(e.relatedTarget))) {
+    stage.classList.remove('drag-over');
+  }
 });
 stage.addEventListener('drop', (e) => {
-  e.preventDefault();
   stage.classList.remove('drag-over');
   const file = e.dataTransfer?.files[0];
   if (file !== undefined) void openClip(() => source.loadFile(file));

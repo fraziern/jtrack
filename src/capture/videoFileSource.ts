@@ -5,33 +5,49 @@ export interface VideoInfo {
   durationSec: number;
 }
 
+/** Rejection reason for a load that was replaced by a newer load before it finished. */
+export class LoadSupersededError extends Error {
+  constructor(name: string) {
+    super(`Loading "${name}" was superseded by a newer clip.`);
+    this.name = 'LoadSupersededError';
+  }
+}
+
+const mediaErrSrcNotSupported = 4; // MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+
 /**
  * Plays a local video file (or, in dev, a same-origin URL) in a hidden <video> element.
  * Frames are drawn elsewhere; this class only owns loading and the element's lifecycle.
+ * Only the most recent load can resolve: starting a new load rejects any pending one
+ * with LoadSupersededError.
  */
 export class VideoFileSource {
   readonly video: HTMLVideoElement;
   private objectUrl: string | null = null;
+  private cancelPendingLoad: (() => void) | null = null;
 
-  constructor() {
-    this.video = document.createElement('video');
+  constructor(video: HTMLVideoElement = document.createElement('video')) {
+    this.video = video;
     this.video.muted = true;
     this.video.playsInline = true;
     this.video.preload = 'auto';
   }
 
   loadFile(file: File): Promise<VideoInfo> {
+    this.cancelPendingLoad?.();
     this.revokeObjectUrl();
     this.objectUrl = URL.createObjectURL(file);
     return this.load(this.objectUrl, file.name);
   }
 
   loadUrl(url: string): Promise<VideoInfo> {
+    this.cancelPendingLoad?.();
     this.revokeObjectUrl();
     return this.load(url, url.split('/').pop() ?? url);
   }
 
   dispose(): void {
+    this.cancelPendingLoad?.();
     this.video.pause();
     this.video.removeAttribute('src');
     this.video.load();
@@ -44,6 +60,11 @@ export class VideoFileSource {
       const cleanup = (): void => {
         video.removeEventListener('loadeddata', onLoaded);
         video.removeEventListener('error', onError);
+        if (this.cancelPendingLoad === cancel) this.cancelPendingLoad = null;
+      };
+      const cancel = (): void => {
+        cleanup();
+        reject(new LoadSupersededError(name));
       };
       const onLoaded = (): void => {
         cleanup();
@@ -56,13 +77,13 @@ export class VideoFileSource {
       };
       const onError = (): void => {
         cleanup();
-        const code = video.error?.code;
         const hint =
-          code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+          video.error?.code === mediaErrSrcNotSupported
             ? ' The format or codec is not supported by this browser (e.g. HEVC/H.265 .mov); try H.264 .mp4 or .webm.'
             : '';
         reject(new Error(`Could not load "${name}".${hint}`));
       };
+      this.cancelPendingLoad = cancel;
       video.addEventListener('loadeddata', onLoaded);
       video.addEventListener('error', onError);
       video.src = src;

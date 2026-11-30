@@ -86,6 +86,8 @@ Each step is small, self-contained, and ends with a **Done when** check that can
 
 ### M0 — Skeleton
 
+*Status: done 2026-11-30 (steps 0.1–0.5 verified in Chrome; fixtures A1–E1 recorded and checked, F1 pending for M4).*
+
 - **0.1 Scaffold.** `git init`, Vite + TypeScript (strict), ESLint + Prettier, Vitest, `LICENSE` (AGPL-3.0), `.gitignore` (incl. `fixtures-private/`, `node_modules/`, `dist/`). npm scripts: `dev`, `build`, `test`, `lint`.
   *Done when:* `npm run build`, `npm run test` (one trivial test) and `npm run lint` all pass; the dev server shows a blank page with a title.
 - **0.2 Video-file source.** File picker loads a local clip into a hidden `<video>`; a canvas draws it at native resolution, scaled to fit. Play/pause, seek, playback-rate controls.

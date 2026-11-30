@@ -36,7 +36,10 @@ export class Hud {
   private render(): void {
     if (!this.dirty) return;
     this.dirty = false;
-    this.el.textContent = [...this.values].map(([label, value]) => `${label} ${value}`).join('\n');
+    const width = Math.max(0, ...[...this.values.keys()].map((label) => label.length));
+    this.el.textContent = [...this.values]
+      .map(([label, value]) => `${label.padEnd(width)}  ${value}`)
+      .join('\n');
     this.el.hidden = this.values.size === 0;
   }
 }

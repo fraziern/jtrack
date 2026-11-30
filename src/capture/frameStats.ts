@@ -5,17 +5,24 @@ export interface FrameSample {
   mediaTimeSec: number;
   /** rVFC `presentedFrames`: frames the compositor has presented so far. */
   presentedFrames: number;
-  /** True after a seek / backwards jump: deltas across it are meaningless. */
+  /** video.playbackRate. Above 1 the compositor skips frames by design, so clip fps can't be measured. */
+  playbackRate: number;
+  /** True after a seek / loop / large jump: deltas across it are meaningless. */
   discontinuity: boolean;
 }
 
 export interface FrameStatsSnapshot {
   /** Frame callbacks per wall-clock second (scales with playback rate). */
   captureFps: number;
-  /** The clip's own frame rate from media-time deltas (independent of playback rate). */
+  /**
+   * The clip's own frame rate from media-time deltas (independent of playback rate ≤ 1).
+   * Only measured at playback rate ≤ 1; keeps the last value while faster.
+   */
   clipFps: number;
   /** Frames presented that the callback never saw, since the last reset. */
   droppedFrames: number;
+  /** Seeks / loops / jumps seen since the last reset (not counting the first frame). */
+  discontinuities: number;
 }
 
 /**
@@ -27,6 +34,7 @@ export class FrameStats {
   private readonly mediaDeltasSec: number[] = [];
   private lastSample: FrameSample | null = null;
   private droppedFrames = 0;
+  private discontinuities = 0;
 
   /**
    * @param windowMs wall-clock window for captureFps
@@ -42,19 +50,23 @@ export class FrameStats {
     this.mediaDeltasSec.length = 0;
     this.lastSample = null;
     this.droppedFrames = 0;
+    this.discontinuities = 0;
   }
 
   add(sample: FrameSample): void {
     const last = this.lastSample;
     if (sample.discontinuity || last === null) {
-      // Restart rate windows; drops can't be judged across a seek.
+      // Restart the capture window; drops can't be judged across a seek. Clip-fps deltas
+      // stay valid (same clip), so keep them.
+      if (last !== null) this.discontinuities++;
       this.wallTimesMs.length = 0;
-      this.mediaDeltasSec.length = 0;
     } else {
       const missed = sample.presentedFrames - last.presentedFrames - 1;
       if (missed > 0) this.droppedFrames += missed;
       const deltaSec = sample.mediaTimeSec - last.mediaTimeSec;
-      if (deltaSec > 0) {
+      // Above 1x the display can't show every frame: media time steps by several frames
+      // per presented frame, and that's playback, not a property of the clip.
+      if (deltaSec > 0 && sample.playbackRate <= 1) {
         // A missed callback spans several frames; dividing keeps the per-frame delta.
         const framesSpanned = Math.max(1, sample.presentedFrames - last.presentedFrames);
         this.mediaDeltasSec.push(deltaSec / framesSpanned);
@@ -76,6 +88,7 @@ export class FrameStats {
       captureFps: this.captureFps(),
       clipFps: this.clipFps(),
       droppedFrames: this.droppedFrames,
+      discontinuities: this.discontinuities,
     };
   }
 

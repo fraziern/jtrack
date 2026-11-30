@@ -32,12 +32,22 @@ scheduler.onFrame((frame) => {
   videoCanvas.draw();
   controls.updateTime(frame.mediaTimeSec);
   frameStats.add(frame);
+  updateHud(frame.mediaTimeSec, frame.frameIndex);
+});
+
+function updateHud(mediaTimeSec: number, frameIndex: number): void {
   const stats = frameStats.snapshot();
-  hud.set('capture', `${stats.captureFps.toFixed(1)} fps`);
-  hud.set('clip   ', `${stats.clipFps.toFixed(2)} fps`);
-  hud.set('dropped', String(stats.droppedFrames));
-  hud.set('t      ', `${frame.mediaTimeSec.toFixed(3)} s`);
-  hud.set('frame  ', `#${String(frame.frameIndex)}`);
+  const video = source.video;
+  hud.set('capture', video.paused ? 'paused' : `${stats.captureFps.toFixed(1)} fps`);
+  hud.set('clip', stats.clipFps > 0 ? `${stats.clipFps.toFixed(2)} fps` : '–');
+  hud.set('missed', `${String(stats.droppedFrames)} frames`);
+  hud.set('decoder drops', String(video.getVideoPlaybackQuality().droppedVideoFrames));
+  hud.set('seeks/jumps', String(stats.discontinuities));
+  hud.set('t', `${mediaTimeSec.toFixed(3)} s`);
+  hud.set('frame', `#${String(frameIndex)}`);
+}
+source.video.addEventListener('pause', () => {
+  hud.set('capture', 'paused');
 });
 // The time label must follow seeks while paused, even if no frame callback fires.
 source.video.addEventListener('seeked', () => {

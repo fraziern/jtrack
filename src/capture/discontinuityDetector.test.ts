@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { DiscontinuityDetector } from './discontinuityDetector';
+
+const frame = (i: number): number => i / 60;
+
+describe('DiscontinuityDetector', () => {
+  it('flags only the first frame of steady playback', () => {
+    const d = new DiscontinuityDetector();
+    expect(d.check(frame(0))).toBe(true);
+    expect(d.check(frame(1))).toBe(false);
+    expect(d.check(frame(2))).toBe(false);
+  });
+
+  it('a stale pre-seek frame after `seeking` does not clear the flag', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.check(frame(1));
+    d.onSeeking();
+    expect(d.check(frame(2))).toBe(true); // pre-seek frame still in flight
+    d.onSeeked();
+    expect(d.check(frame(100))).toBe(true); // first real post-seek frame
+    expect(d.check(frame(101))).toBe(false);
+  });
+
+  it('flags the post-seek frame even if it arrives before `seeked`', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.onSeeking();
+    expect(d.check(frame(100))).toBe(true);
+    d.onSeeked();
+    expect(d.check(frame(101))).toBe(true); // conservative extra flag is harmless
+    expect(d.check(frame(102))).toBe(false);
+  });
+
+  it('flags media time going backwards (e.g. loop) without a seek event', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.check(frame(300));
+    expect(d.check(frame(0))).toBe(true);
+    expect(d.check(frame(1))).toBe(false);
+  });
+
+  it('flags a large forward jump without a seek event, but not a few missed frames', () => {
+    const d = new DiscontinuityDetector(0.5);
+    d.check(frame(0));
+    expect(d.check(frame(4))).toBe(false); // 3 missed callbacks: still continuous
+    expect(d.check(frame(4 + 60))).toBe(true); // 1 s jump
+  });
+
+  it('reset makes the next frame a discontinuity', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.check(frame(1));
+    d.reset();
+    expect(d.check(frame(2))).toBe(true);
+  });
+});

@@ -1,3 +1,5 @@
+import { DiscontinuityDetector } from './discontinuityDetector';
+
 export interface FrameEvent {
   /** Callbacks since start(); not the clip's frame number (use mediaTimeSec for time). */
   frameIndex: number;
@@ -7,9 +9,11 @@ export interface FrameEvent {
   nowMs: number;
   /** rVFC `presentedFrames`: compositor counter, used to detect missed callbacks. */
   presentedFrames: number;
+  /** video.playbackRate at this frame; above 1 the compositor skips frames by design. */
+  playbackRate: number;
   widthPx: number;
   heightPx: number;
-  /** First frame, or first frame after a seek / backwards jump: don't diff across it. */
+  /** First frame, or a frame across a seek / loop / large jump: don't diff across it. */
   discontinuity: boolean;
 }
 
@@ -20,8 +24,7 @@ export class FrameScheduler {
   private video: HTMLVideoElement | null = null;
   private callbackId: number | null = null;
   private frameIndex = 0;
-  private lastMediaTimeSec = Number.NEGATIVE_INFINITY;
-  private pendingDiscontinuity = true;
+  private readonly discontinuities = new DiscontinuityDetector();
   private readonly listeners: FrameListener[] = [];
 
   onFrame(listener: FrameListener): void {
@@ -32,9 +35,9 @@ export class FrameScheduler {
     this.stop();
     this.video = video;
     this.frameIndex = 0;
-    this.lastMediaTimeSec = Number.NEGATIVE_INFINITY;
-    this.pendingDiscontinuity = true;
+    this.discontinuities.reset();
     video.addEventListener('seeking', this.onSeeking);
+    video.addEventListener('seeked', this.onSeeked);
     this.request();
   }
 
@@ -42,32 +45,35 @@ export class FrameScheduler {
     if (this.video !== null) {
       if (this.callbackId !== null) this.video.cancelVideoFrameCallback(this.callbackId);
       this.video.removeEventListener('seeking', this.onSeeking);
+      this.video.removeEventListener('seeked', this.onSeeked);
     }
     this.callbackId = null;
     this.video = null;
   }
 
   private readonly onSeeking = (): void => {
-    this.pendingDiscontinuity = true;
+    this.discontinuities.onSeeking();
+  };
+
+  private readonly onSeeked = (): void => {
+    this.discontinuities.onSeeked();
   };
 
   private request(): void {
     const video = this.video;
     if (video === null) return;
     this.callbackId = video.requestVideoFrameCallback((nowMs, metadata) => {
-      const discontinuity = this.pendingDiscontinuity || metadata.mediaTime < this.lastMediaTimeSec;
-      this.pendingDiscontinuity = false;
-      this.lastMediaTimeSec = metadata.mediaTime;
       const frame: FrameEvent = {
         frameIndex: this.frameIndex++,
         mediaTimeSec: metadata.mediaTime,
         nowMs,
         presentedFrames: metadata.presentedFrames,
+        playbackRate: video.playbackRate,
         widthPx: metadata.width,
         heightPx: metadata.height,
-        discontinuity,
+        discontinuity: this.discontinuities.check(metadata.mediaTime),
       };
-      // Re-arm first so a throwing listener can't stop the loop.
+      // Re-arm first so a throwing listener can't stop the loop (stop() still cancels it).
       this.request();
       for (const listener of this.listeners) listener(frame);
     });

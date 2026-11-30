@@ -18,13 +18,20 @@ function play(
   const start = opts.startFrame ?? 0;
   const startMs = opts.startMs ?? 0;
   const startPresented = opts.startPresented ?? start + 1;
-  let sample: FrameSample = { nowMs: 0, mediaTimeSec: 0, presentedFrames: 0, discontinuity: false };
+  let sample: FrameSample = {
+    nowMs: 0,
+    mediaTimeSec: 0,
+    presentedFrames: 0,
+    playbackRate: rate,
+    discontinuity: false,
+  };
   for (let i = 0; i < opts.frames; i++) {
     const frame = start + i;
     sample = {
       nowMs: startMs + (i * 1000) / (opts.clipFps * rate),
       mediaTimeSec: frame / opts.clipFps,
       presentedFrames: startPresented + i,
+      playbackRate: rate,
       discontinuity: false,
     };
     stats.add(sample);
@@ -35,7 +42,12 @@ function play(
 describe('FrameStats', () => {
   it('reports zeros before enough frames', () => {
     const stats = new FrameStats();
-    expect(stats.snapshot()).toEqual({ captureFps: 0, clipFps: 0, droppedFrames: 0 });
+    expect(stats.snapshot()).toEqual({
+      captureFps: 0,
+      clipFps: 0,
+      droppedFrames: 0,
+      discontinuities: 0,
+    });
   });
 
   it('measures capture and clip fps at 1x', () => {
@@ -64,6 +76,7 @@ describe('FrameStats', () => {
         nowMs: (frame * 1000) / fps,
         mediaTimeSec: frame / fps,
         presentedFrames: frame + 1,
+        playbackRate: 1,
         discontinuity: false,
       });
     }
@@ -79,9 +92,14 @@ describe('FrameStats', () => {
       nowMs: last.nowMs + 500,
       mediaTimeSec: 30,
       presentedFrames: last.presentedFrames + 1,
+      playbackRate: 1,
       discontinuity: true,
     });
-    expect(stats.snapshot()).toEqual({ captureFps: 0, clipFps: 0, droppedFrames: 0 });
+    const afterSeek = stats.snapshot();
+    expect(afterSeek.captureFps).toBe(0);
+    expect(afterSeek.droppedFrames).toBe(0);
+    expect(afterSeek.discontinuities).toBe(1);
+    expect(afterSeek.clipFps).toBeCloseTo(60, 1); // same clip: clip-fps history is kept
     play(stats, {
       clipFps: 60,
       frames: 30,
@@ -99,10 +117,61 @@ describe('FrameStats', () => {
     expect(stats.snapshot().captureFps).toBeCloseTo(60, 0);
   });
 
+  it('clip fps stays within ±1 on a jittery variable-frame-rate phone clip', () => {
+    const stats = new FrameStats();
+    // Intervals alternate 16.76–17.07 ms (≈ 58.6–59.7 fps), as in the recorded fixtures.
+    const intervalsMs = [16.76, 17.06, 16.87, 17.07, 16.76];
+    let tMs = 0;
+    for (let i = 0; i < 300; i++) {
+      tMs += intervalsMs[i % intervalsMs.length] ?? 16.9;
+      stats.add({
+        nowMs: tMs,
+        mediaTimeSec: tMs / 1000,
+        presentedFrames: i + 1,
+        playbackRate: 1,
+        discontinuity: false,
+      });
+    }
+    const trueFps = 1000 / (intervalsMs.reduce((a, b) => a + b) / intervalsMs.length);
+    const s = stats.snapshot();
+    expect(Math.abs(s.clipFps - trueFps)).toBeLessThan(1);
+    expect(Math.abs(s.captureFps - trueFps)).toBeLessThan(1);
+  });
+
+  it('ignores clip-fps samples above 1x, where the display skips frames', () => {
+    const stats = new FrameStats();
+    play(stats, { clipFps: 60, frames: 60 });
+    // 2x on a 60 Hz display: one presented frame per 2 media frames, no missed callbacks.
+    for (let i = 0; i < 120; i++) {
+      stats.add({
+        nowMs: 2000 + (i * 1000) / 60,
+        mediaTimeSec: 1 + (i * 2) / 60,
+        presentedFrames: 61 + i,
+        playbackRate: 2,
+        discontinuity: false,
+      });
+    }
+    const s = stats.snapshot();
+    expect(s.clipFps).toBeCloseTo(60, 1);
+    expect(s.droppedFrames).toBe(0);
+  });
+
   it('reset clears dropped frames', () => {
     const stats = new FrameStats();
-    stats.add({ nowMs: 0, mediaTimeSec: 0, presentedFrames: 1, discontinuity: false });
-    stats.add({ nowMs: 50, mediaTimeSec: 0.05, presentedFrames: 4, discontinuity: false });
+    stats.add({
+      nowMs: 0,
+      mediaTimeSec: 0,
+      presentedFrames: 1,
+      playbackRate: 1,
+      discontinuity: false,
+    });
+    stats.add({
+      nowMs: 50,
+      mediaTimeSec: 0.05,
+      presentedFrames: 4,
+      playbackRate: 1,
+      discontinuity: false,
+    });
     expect(stats.snapshot().droppedFrames).toBe(2);
     stats.reset();
     expect(stats.snapshot().droppedFrames).toBe(0);

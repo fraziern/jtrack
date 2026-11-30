@@ -1,0 +1,9 @@
+dist/
+node_modules/
+fixtures-private/
+public/models/
+package-lock.json
+LICENSE
+SPEC.md
+CLAUDE.md
+.claude/

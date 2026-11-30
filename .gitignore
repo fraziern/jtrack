@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.local
+
+# Private footage, ground-truth logs and datasets (SPEC D12) — never commit
+fixtures-private/
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Python (training/)
+__pycache__/
+.venv/
+runs/
+
+.DS_Store
+Thumbs.db

@@ -1,0 +1,216 @@
+# Juggle Targets — Product & Technical Spec
+
+A browser web app that watches a person juggling LED balls through a camera, tracks every ball in real time, and lets the juggler set two symmetrical virtual **targets** at the top of the pattern and try to hit them with each throw's peak.
+
+## 1. Decisions locked in
+
+| # | Decision | Rationale |
+|---|----------|-----------|
+| D1 | **Must work with normal room lighting on** (dim room is a bonus, not a requirement) | Real-world practice happens with lights on |
+| D2 | **ML-based detection**, no special hardware (no Kinect) | Keeps it a true zero-install web app |
+| D3 | **Hybrid tracking**: periodic ML detection + per-frame cheap tracker (LED color + gravity-model motion prediction) | ML robustness with high frame rate; parabolic flight is highly predictable |
+| D4 | **Pose-based auto target placement is a later feature** (MediaPipe Pose) | Nice-to-have; manual placement first |
+| D5 | **Open source under AGPL-3.0; detector is Ultralytics YOLO** | Project is public, so AGPL obligations are met; Ultralytics gives the best training + ONNX export tooling |
+| D6 | **Baseline machine: the dev Windows PC with a discrete GPU.** WebGPU is the primary inference path; WASM is a fallback that only needs to work, not hit 50 fps | Benchmark on the hardware actually used for practice |
+| D7 | **3 balls at MVP**; 4–5 later. Tracker code stays N-generic, but tests and acceptance cover only 3 | Keeps M2/M3 scope tight |
+| D8 | **LED mode: each ball a distinct fixed color** for MVP. Same-color and color-cycling/flashing modes come later | Color gives ball identity cheaply; the balls are configurable, so this is a practice setting, not a limitation |
+| D9 | **Hit = peak inside the target circle, plus a graded 0–100 score** (see §4) | Binary hit for streaks, score for finer feedback |
+| D10 | **Front-facing camera only** (roughly perpendicular to the throwing plane) | Symmetrical L/R targets only make sense in this view |
+| D11 | **Practice stats + timed drills** in M5; a full game layer later, designed when we get there and built on existing capabilities | Ship the useful core first |
+| D12 | **Recorded footage stays private**: clips and their ground-truth logs live in gitignored `fixtures-private/`. Public unit tests use synthetic trajectories. Fine-tuned weights are published (AGPL), the footage they were trained on is not | Privacy, while still meeting AGPL obligations |
+
+## 2. Defaults chosen
+
+- **Platform:** desktop Chrome or Edge with a webcam first; phone browsers as a stretch goal.
+- **Balls:** 3-ball cascade first; support up to 5 later (D7).
+- **Camera:** fixed (tripod/desk), facing the juggler, whole pattern in frame (D10).
+- **Display:** mirrored "selfie" view by default (toggle).
+
+## 3. Core user flow
+
+1. Open app → grant camera → live mirrored preview.
+2. **Calibrate:** stand in position; drag a rectangle to set the **pattern box** (later: auto from pose).
+3. **Targets:** two circles appear at the top corners of the pattern box, mirrored around the box's vertical center line. Dragging one moves both symmetrically; a slider sets radius (difficulty).
+4. **Juggle:** each ball's throw peak is evaluated against the targets. Hit → flash + sound + score; miss → subtle marker where the peak actually landed.
+5. **Session stats:** hits, accuracy %, mean score, current/best streak, left vs right accuracy, peak-height consistency.
+
+## 4. Hit definition
+
+- A **peak** is the apex of a ball's flight: where predicted vertical velocity crosses zero, interpolated between frames using the tracker's fitted parabola (sub-frame precision; don't rely on the raw frame).
+- A **hit** = peak position falls inside a target circle.
+- Each peak is attributed to the **left or right** target by which side of the center line it's on.
+- A peak outside both targets counts as a miss for the target on its side.
+- Only peaks above a configurable minimum height (default: bottom of target − 1 radius) count, so low passes/carries are ignored.
+- **Score** (D9): `score = round(100 × (1 − dPx / radiusPx))` for a hit, where `dPx` is the distance from the peak to the target center; a miss scores 0. *(Default chosen: linear falloff. Revisit if it feels wrong in practice.)* Each peak also records its signed offset `(dxPx, dyPx)` from the target center for consistency stats.
+
+## 5. Tracking architecture
+
+```
+camera frame ──► Frame scheduler (requestVideoFrameCallback)
+                    │
+       every N frames / on track loss
+                    ▼
+              ML detector (worker) ──► detections
+                    │
+every frame         ▼
+   ─────────► Tracker: per-ball Kalman filter, gravity motion model
+              + color/brightness blob refinement in a small ROI
+                    │
+                    ▼
+              Track manager (assoc., birth/death, ID stability)
+                    │
+                    ▼
+              Peak detector ─► Hit evaluator ─► UI / audio / stats
+```
+
+### 5.1 Detector
+- Small single-class ("ball") object detector exported to **ONNX**, run with **ONNX Runtime Web** (WebGPU backend, WASM fallback) inside a **Web Worker**.
+- Model: **Ultralytics YOLO nano** (benchmark YOLO26n vs YOLO11n; pick the faster one at acceptable recall). Export with `yolo export format=onnx`.
+- Start from the COCO-pretrained weights (has a "sports ball" class) to benchmark; **fine-tune on own footage** of LED balls (lit and unlit, lights on/off, motion blur at peak) as a single "ball" class.
+- Licence: Ultralytics code and all trained weights are AGPL-3.0, so the whole project is AGPL-3.0 and its source (including fine-tuned weights) must stay publicly available.
+- Input resolution: benchmark 320 vs 416px (the dGPU baseline makes 416 realistic); run every N frames (start N=3, adaptive to measured inference time) and immediately when a track is lost.
+
+### 5.2 Per-frame tracker
+- State per ball: position, velocity; motion model = constant gravity in screen space (estimate g in px/s² during calibration from observed parabolas).
+- Each frame: predict → search a small ROI around the prediction for the ball using HSV color/brightness thresholding of that ball's learned LED color → update.
+- Association: Hungarian matching on predicted position + color similarity (distinct colors per D8 make color a strong ID cue).
+- Track lifecycle: born from detector hits, killed after M frames unmatched; caught/held balls (in hand) are allowed to go "dormant" rather than die.
+
+### 5.3 Performance budget
+- Target ≥ 50 fps processing on the baseline PC (D6); never block the main thread on inference.
+- Measure and display: capture fps, tracker ms/frame, detector ms/inference, detector backend, detector cadence.
+
+## 6. Milestones & steps
+
+Each step is small, self-contained, and ends with a **Done when** check that can be verified before moving on. Work in order; don't start a step until the previous one passes.
+
+### M0 — Skeleton
+
+- **0.1 Scaffold.** `git init`, Vite + TypeScript (strict), ESLint + Prettier, Vitest, `LICENSE` (AGPL-3.0), `.gitignore` (incl. `fixtures-private/`, `node_modules/`, `dist/`). npm scripts: `dev`, `build`, `test`, `lint`.
+  *Done when:* `npm run build`, `npm run test` (one trivial test) and `npm run lint` all pass; the dev server shows a blank page with a title.
+- **0.2 Video-file source.** File picker loads a local clip into a hidden `<video>`; a canvas draws it at native resolution, scaled to fit. Play/pause, seek, playback-rate controls.
+  *Done when:* any `.mp4`/`.webm` clip plays on the canvas and can be paused and scrubbed.
+- **0.3 Frame scheduler + HUD.** A `requestVideoFrameCallback` loop emits `{ frameIndex, mediaTimeSec, width, height }` per presented frame. The HUD shows capture fps and dropped-frame count.
+  *Done when:* the HUD fps matches the clip's frame rate (±1) and `mediaTimeSec` increases steadily (also checked while paused/seeking).
+- **0.4 Camera source + mirror.** A `FrameSource` interface with `VideoFileSource` and `CameraSource` implementations, plus a source switcher. A mirror toggle applies only to display. A debug marker is drawn at a fixed *unmirrored* coordinate.
+  *Done when:* the live camera works; with mirror on/off the debug marker stays on the same physical spot in the image.
+- **0.5 Record fixtures.** Record clips into `fixtures-private/` using this checklist: front-facing, tripod, whole pattern in frame, 3-ball cascade, distinct LED colors; ≥ 3 clips of 30–60 s with lights on, 1 dim, 1 with drops/pickups, 1 with throws high enough to leave the frame. Note fps/resolution in `fixtures-private/README.md`.
+  *Done when:* every clip plays in the app via 0.2 at its native fps.
+
+### M1 — Detection
+
+- **1.1 Model export.** `training/export.py` exports COCO-pretrained YOLO11n and YOLO26n to ONNX at 320 and 416. Document output tensor shapes in `training/README.md`. Weights go in `public/models/` (or are fetched by a script; decide based on size).
+  *Done when:* the four `.onnx` files exist and pass a Python `onnxruntime` smoke run on one image.
+- **1.2 Pre/post-processing (pure).** Letterbox resize, output decode, class filter ("sports ball" for COCO, "ball" later), confidence threshold, NMS, then map boxes back to video pixel coords. All pure functions.
+  *Done when:* Vitest covers letterbox round-trip, decode of a hand-built tensor, and NMS on overlapping boxes.
+- **1.3 Detector worker.** A `Detector` interface; ORT Web runs in a Web Worker with WebGPU and falls back to WASM; frames are transferred as `ImageBitmap`. Boxes are drawn on the overlay. The HUD shows backend + detector ms.
+  *Done when:* boxes appear on the balls in a fixture clip, and forcing WASM still works.
+- **1.4 Benchmark mode.** A dev page runs every model × resolution × backend over one clip and reports mean/p95 ms and detections per frame. Record the baseline GPU model and the results in SPEC.md.
+  *Done when:* the results table is in SPEC.md and a default model/resolution is chosen (decision recorded).
+- **1.5 Cadence control.** Detect every N frames with N adaptive to inference ms; at most one inference in flight; stale results are tagged with their frame's `mediaTimeSec`; a `requestDetection()` hook is available for track loss. The HUD shows cadence.
+  *Done when:* capture fps stays ≥ 50 on the baseline PC with detection running, and cadence adapts if inference is artificially slowed.
+
+### M2 — Tracking
+
+- **2.1 Synthetic trajectories (pure).** A test utility generating N-ball cascade trajectories (configurable g, fps, noise, dropped detections, ball colors) with exact ground-truth peaks. Lets public tests run without private footage (D12).
+  *Done when:* unit tests confirm generated peaks match the analytic apex.
+- **2.2 Gravity Kalman filter (pure).** State `[x, y, vx, vy]` with constant-gravity control input; predict/update with variable `dtSec`.
+  *Done when:* on noisy synthetic data, position RMSE is below the measurement noise, and the predicted position 3 frames ahead is within 1 ball radius.
+- **2.3 Track manager, detector-only.** Birth from detections, Hungarian association on predicted position, dormant state for held balls, death after M missed frames. Overlay shows track IDs + trails.
+  *Done when:* the synthetic 3-ball cascade with 30% dropped detections keeps 3 stable IDs; IDs look stable on a fixture clip.
+- **2.4 Color learning.** Each track learns its LED's HSV signature from pixels inside its detection boxes; the overlay shows a color swatch per track.
+  *Done when:* the swatches match the three ball colors on a lights-on clip within a few seconds.
+- **2.5 ROI color refinement.** On non-detector frames, threshold the track's color in a small ROI around the prediction, take the blob centroid as the measurement, and update. The HUD shows tracker ms.
+  *Done when:* every flight frame gets a track update (no gaps between detections); tracker ms < 3 ms for 3 balls.
+- **2.6 Color-aware association.** Association cost = position distance + color distance.
+  *Done when:* ID swaps on fixture clips drop versus 2.3 (counted with the tool from 2.8 or by eye on a marked segment).
+- **2.7 Gravity estimate.** Fit `gPxPerS2` from completed flight segments (robust median) and feed it back into the filter. The HUD shows the value.
+  *Done when:* synthetic data recovers g within 2%, and on a fixture clip the estimate settles within ~5 s and stays steady.
+- **2.8 Track log + ID-stability metric.** Dev-mode export of the per-frame track log as JSON; `npm run eval:tracks` computes the % of flight frames with a stable ID.
+  *Done when:* ≥ 95% on the lights-on fixture clips (the first M3 acceptance criterion).
+
+### M3 — Targets & hits (MVP)
+
+- **3.1 Peak detector (pure).** Detects the `vy` sign change on a track, solves for the apex time from the fitted parabola (sub-frame), and outputs `{ trackId, tSec, xPx, yPx }`. Peaks during dormancy/catches are ignored.
+  *Done when:* on synthetic data, the noiseless peak error is < 0.5 px and the noisy error is < 1 ball radius; no double peaks per throw.
+- **3.2 Pattern box.** Drag a rectangle on the overlay; stored in unmirrored video coords; editable handles.
+  *Done when:* the box stays on the same physical region when mirroring is toggled; it persists across source switches in-session.
+- **3.3 Symmetrical targets.** Store one target (offset from box center line) + `radiusPx`; derive the mirror. Dragging either circle moves both; a radius slider. Defaults to the top corners of the box.
+  *Done when:* unit tests for the mirror math pass; dragging works correctly with mirroring on and off.
+- **3.4 Hit evaluator + score (pure).** Side attribution, min-height filter, hit test, score per §4, signed offset.
+  *Done when:* unit tests cover center (100), edge (~0), outside (miss, 0), the wrong-side case, and below-min-height (ignored).
+- **3.5 Feedback.** Target flash + score popup + WebAudio tone on a hit (pitch by score); a fading miss marker at the actual peak. Measure latency from the peak's `tSec` to the feedback render.
+  *Done when:* feedback is visible on a fixture clip and the HUD latency is < 100 ms.
+- **3.6 Live stats.** A pure stats reducer (hits, accuracy, mean score, current/best streak, L/R accuracy, peak-height std dev) plus a panel and a reset button.
+  *Done when:* reducer unit tests pass; the panel updates live.
+- **3.7 Peak labelling tool (dev mode).** Step through a fixture clip frame by frame and click true apexes; saves a ground-truth JSON next to the clip in `fixtures-private/`.
+  *Done when:* at least one lights-on clip has ≥ 50 labelled peaks.
+- **3.8 Regression runner.** Dev mode plays a clip through the full pipeline and exports a peak/hit log; `npm run eval:peaks` matches it against ground truth and reports peak error, missed/extra peaks, and a diff against the previous run.
+  *Done when:* the report runs; the mean peak error is ≤ 1 ball diameter.
+- **3.9 MVP acceptance.** Check every §9 criterion live and on fixtures; record the results in SPEC.md.
+  *Done when:* all four criteria pass (or gaps are written up with a plan).
+
+### M4 — Custom model
+
+- **4.1 Frame exporter.** Dev mode saves sampled frames + current track boxes as YOLO-format pre-labels into `fixtures-private/dataset/` (download as zip).
+  *Done when:* the exported dataset opens in the chosen labelling tool with boxes in the right place.
+- **4.2 Labelling workflow.** Document correcting pre-labels in an AGPL-compatible tool (e.g. CVAT or Label Studio), plus a train/val split by clip (not by frame).
+  *Done when:* ≥ 1,000 corrected frames covering lit/unlit LEDs, lights on/dim, and motion blur.
+- **4.3 Fine-tune.** `training/train.py` trains a single "ball" class from the 1.4 winner; evaluates mAP and recall against the pretrained model on a held-out clip.
+  *Done when:* fine-tuned recall beats pretrained on the held-out clip; results go in `training/README.md`.
+- **4.4 Ship the model.** Export to ONNX and swap it in via the `Detector` interface (selectable); re-run 1.4 benchmark and 2.8/3.8 evals; publish the weights (repo or release).
+  *Done when:* eval metrics are equal or better than pretrained at ≥ 50 fps; the weights are public.
+
+### M5 — Polish + timed drills
+
+- **5.1 Settings persistence.** Pattern box, targets, radius, mirror, and source saved to localStorage.
+  *Done when:* a reload restores the setup.
+- **5.2 Difficulty presets.** Named radius presets (e.g. easy/medium/hard as a fraction of the pattern box width).
+  *Done when:* switching presets resizes both targets.
+- **5.3 Timed drill.** A configurable-length round (default 60 s) with a countdown, live score, and an end-of-round summary.
+  *Done when:* a full round on a fixture clip produces a correct summary (cross-checked against the 3.8 log).
+- **5.4 Practice modes.** Alternate L/R and N-hits-in-a-row challenges, built on the stats reducer.
+  *Done when:* unit tests for mode logic pass; the modes are playable live.
+- **5.5 Session history.** Stores each session/drill summary locally; a history view with simple trends.
+  *Done when:* past sessions persist across reloads and display.
+- **5.6 PWA.** Manifest + service worker; works offline after first load (including the model).
+  *Done when:* installable in Chrome/Edge; it launches offline.
+
+### Later
+- **Game layer** (D11): levels, timers, leaderboard — designed in a dedicated discussion, building on drills/stats.
+- MediaPipe Pose: auto pattern box + target placement from head/shoulder positions.
+- 4–5 balls; same-color and color-cycling/flashing LED modes.
+- Phone support (lower-res model, front/back camera choice).
+- Replay of last N seconds with peak markers.
+
+## 7. Non-goals (for now)
+
+- Kinect or other depth hardware.
+- Siteswap recognition / pattern classification.
+- Multi-person tracking.
+- Side or strongly angled camera views (D10).
+- Server-side processing — everything runs locally in the browser; no video leaves the device.
+
+## 8. Tech stack
+
+- **Build:** Vite, TypeScript (strict).
+- **UI:** vanilla TS + Canvas 2D for overlay (no framework needed for MVP; revisit if settings UI / game layer grows).
+- **ML:** onnxruntime-web (WebGPU → WASM fallback); later @mediapipe/tasks-vision for pose.
+- **Tests:** Vitest for pure logic (Kalman, association, peak/hit math) using synthetic trajectories; private fixture-video regression runs that output hit/peak logs.
+- **Training (M4):** separate `training/` folder, Python + `ultralytics` package, not shipped in the web bundle (but committed — it's open source).
+- **Licence:** AGPL-3.0 for the whole repo (`LICENSE` at root); fine-tuned `.onnx` weights published in the repo or a linked release. Training footage stays private (D12).
+
+## 9. Acceptance criteria for MVP (M3)
+
+- On a recorded 3-ball cascade clip with lights on, tracker keeps stable IDs through ≥ 95% of flight frames.
+- Peak position error ≤ ~1 ball diameter vs hand-labelled ground truth.
+- Hit/miss feedback appears within 100 ms of the actual peak.
+- Runs ≥ 50 fps on the baseline PC (D6) in Chrome.
+
+## 10. Open questions
+
+All original questions resolved on 2026-11-29 (see D6–D12). Remaining:
+
+1. Exact GPU model of the baseline PC — record in step 1.4.
+2. Score falloff curve (linear by default, §4) — revisit after M3 playtesting.
+3. Game layer specifics — discuss before starting it (D11).

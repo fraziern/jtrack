@@ -68,7 +68,8 @@ scheduler.onFrame((frame) => {
   frameCpuMs.add(performance.now() - startMs); // shown on the next HUD update
 });
 
-function updateHud(mediaTimeSec: number, frameIndex: number): void {
+/** frameIndex is null when filling the HUD without a frame callback (e.g. a paused clip). */
+function updateHud(mediaTimeSec: number, frameIndex: number | null): void {
   const video = activeSource?.video;
   if (video === undefined) return;
   const stats = frameStats.snapshot();
@@ -79,7 +80,7 @@ function updateHud(mediaTimeSec: number, frameIndex: number): void {
   hud.set('seeks/jumps', String(scheduler.discontinuityCount));
   hud.set('frame cpu', Number.isNaN(frameCpuMs.value) ? '–' : `${frameCpuMs.value.toFixed(2)} ms`);
   hud.set('t', `${mediaTimeSec.toFixed(3)} s`);
-  hud.set('frame', `#${String(frameIndex)}`);
+  hud.set('frame', frameIndex === null ? '–' : `#${String(frameIndex)}`);
 }
 
 function listenToVideo(video: HTMLVideoElement): void {
@@ -146,6 +147,8 @@ async function activate(source: FrameSource, start: () => Promise<VideoInfo>): P
     videoCanvas.attach(source.video);
     listenToVideo(source.video);
     scheduler.start(source.video);
+    // A paused clip presents no new frame, so fill the HUD now rather than on the next play.
+    if (source.video.paused) updateHud(source.video.currentTime, null);
     stageMessage.hidden = true;
     canvas.hidden = false;
     canvas.title = `${info.name} — ${String(info.widthPx)}×${String(info.heightPx)}`;
@@ -164,6 +167,16 @@ function openClip(load: () => Promise<VideoInfo>): Promise<void> {
     return info;
   });
 }
+
+cameraSource.onEnded = () => {
+  if (activeSource !== cameraSource) return;
+  deactivate();
+  sourceSelect.value = 'file';
+  showMessage(
+    'The camera stopped (unplugged, or permission revoked). Choose Camera to retry.',
+    true,
+  );
+};
 
 sourceSelect.addEventListener('change', () => {
   if (sourceSelect.value === 'camera') {

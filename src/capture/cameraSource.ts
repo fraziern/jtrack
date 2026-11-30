@@ -46,6 +46,8 @@ export class CameraSource implements FrameSource {
   private stream: MediaStream | null = null;
   /** Bumped by every start()/stop() so an older, still-pending start() can tell it lost. */
   private generation = 0;
+  /** Called when the camera stops by itself (unplugged, permission revoked), not via stop(). */
+  onEnded: (() => void) | null = null;
 
   constructor(
     video: HTMLVideoElement = document.createElement('video'),
@@ -72,13 +74,23 @@ export class CameraSource implements FrameSource {
       throw new LoadSupersededError('camera');
     }
     this.stream = stream;
+    for (const track of stream.getVideoTracks()) {
+      track.addEventListener('ended', () => {
+        // track.stop() doesn't fire `ended`, but a stale stream must not report anyway.
+        if (generation === this.generation) this.onEnded?.();
+      });
+    }
     this.video.srcObject = stream;
     try {
       await this.video.play(); // resolves once playing, so videoWidth/Height are known
     } catch (err) {
       if (generation !== this.generation) throw new LoadSupersededError('camera');
       this.stop();
-      throw new Error(cameraErrorMessage(err), { cause: err });
+      // Not cameraErrorMessage: a play() NotAllowedError is autoplay policy, not permission.
+      const detail = err instanceof Error ? ` (${err.message})` : '';
+      throw new Error(`The camera started but its video could not be played${detail}.`, {
+        cause: err,
+      });
     }
     if (generation !== this.generation) throw new LoadSupersededError('camera');
     return {

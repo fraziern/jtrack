@@ -6,16 +6,17 @@ import { LoadSupersededError } from './frameSource';
 interface FakeStream {
   stream: MediaStream;
   stop: ReturnType<typeof vi.fn>;
+  track: EventTarget;
 }
 
 function fakeStream(label = 'Front Camera'): FakeStream {
   const stop = vi.fn();
-  const track = { label, stop };
+  const track = Object.assign(new EventTarget(), { label, stop });
   const stream = {
     getTracks: () => [track],
     getVideoTracks: () => [track],
   } as unknown as MediaStream;
-  return { stream, stop };
+  return { stream, stop, track };
 }
 
 function makeVideo(): HTMLVideoElement {
@@ -89,6 +90,63 @@ describe('CameraSource', () => {
     grant(stream);
     await expect(pending).rejects.toBeInstanceOf(LoadSupersededError);
     expect(stop).toHaveBeenCalled();
+  });
+
+  it('stop() while play() is pending rejects as superseded and releases the camera', async () => {
+    const { stream, stop } = fakeStream();
+    const video = makeVideo();
+    let playing: () => void = () => undefined;
+    vi.spyOn(video, 'play').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          playing = resolve;
+        }),
+    );
+    const source = new CameraSource(video, () => Promise.resolve(stream));
+    const pending = source.start();
+    await vi.waitFor(() => {
+      expect(video.srcObject).toBe(stream);
+    });
+    source.stop();
+    playing();
+    await expect(pending).rejects.toBeInstanceOf(LoadSupersededError);
+    expect(stop).toHaveBeenCalled();
+    expect(video.srcObject).toBeNull();
+  });
+
+  it('a second start() supersedes the first and keeps only its own stream', async () => {
+    const first = fakeStream('first');
+    const second = fakeStream('second');
+    const streams = [first.stream, second.stream];
+    const video = makeVideo();
+    const source = new CameraSource(video, () => Promise.resolve(streams.shift() as MediaStream));
+    const a = source.start();
+    const b = source.start();
+    await expect(a).rejects.toBeInstanceOf(LoadSupersededError);
+    await expect(b).resolves.toMatchObject({ name: 'second' });
+    expect(first.stop).toHaveBeenCalled();
+    expect(second.stop).not.toHaveBeenCalled();
+    expect(video.srcObject).toBe(second.stream);
+  });
+
+  it('reports a track that ends by itself, but not one from a stopped stream', async () => {
+    const live = fakeStream();
+    const source = new CameraSource(makeVideo(), () => Promise.resolve(live.stream));
+    const onEnded = vi.fn();
+    source.onEnded = onEnded;
+    await source.start();
+    live.track.dispatchEvent(new Event('ended'));
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    source.stop();
+    live.track.dispatchEvent(new Event('ended'));
+    expect(onEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('a play() failure is not reported as a permission problem', async () => {
+    const video = makeVideo();
+    vi.spyOn(video, 'play').mockRejectedValue(domError('NotAllowedError'));
+    const source = new CameraSource(video, () => Promise.resolve(fakeStream().stream));
+    await expect(source.start()).rejects.toThrow(/could not be played/);
   });
 
   it('a denied permission rejects with an actionable message', async () => {

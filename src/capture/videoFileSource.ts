@@ -35,8 +35,15 @@ export class VideoFileSource implements FrameSource {
   }
 
   stop(): void {
-    this.cancelPendingLoad?.();
+    const cancel = this.cancelPendingLoad;
     this.video.pause();
+    if (cancel !== null) {
+      // Don't leave a half-loaded clip in the element that nobody knows about.
+      cancel();
+      this.video.removeAttribute('src');
+      this.video.load();
+      this.revokeObjectUrl();
+    }
   }
 
   dispose(): void {

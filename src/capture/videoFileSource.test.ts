@@ -60,6 +60,26 @@ describe('VideoFileSource', () => {
     expect(revokeSpy).toHaveBeenCalledWith('blob:test');
   });
 
+  it('stop() cancels a pending load and clears the half-loaded clip', async () => {
+    const { source, video } = makeSource();
+    vi.spyOn(video, 'pause').mockImplementation(() => undefined);
+    const pending = source.loadUrl('/a.mp4');
+    source.stop();
+    await expect(pending).rejects.toBeInstanceOf(LoadSupersededError);
+    expect(video.hasAttribute('src')).toBe(false);
+  });
+
+  it('stop() after a finished load only pauses, keeping the clip', async () => {
+    const { source, video } = makeSource();
+    const pauseSpy = vi.spyOn(video, 'pause').mockImplementation(() => undefined);
+    const pending = source.loadUrl('/a.mp4');
+    video.dispatchEvent(new Event('loadeddata'));
+    await pending;
+    source.stop();
+    expect(pauseSpy).toHaveBeenCalled();
+    expect(video.getAttribute('src')).toBe('/a.mp4');
+  });
+
   it('removes its listeners once settled, so later events do nothing', async () => {
     const { source, video } = makeSource();
     const pending = source.loadUrl('/a.mp4');

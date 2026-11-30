@@ -28,10 +28,16 @@ const scheduler = new FrameScheduler();
 const frameStats = new FrameStats();
 const hud = new Hud(byId('hud', HTMLPreElement));
 
+let frameMsAvg = 0;
+
 scheduler.onFrame((frame) => {
+  // Wall-clock cost of our per-frame work: perf HUD only, never physics.
+  const startMs = performance.now();
   videoCanvas.draw();
   controls.updateTime(frame.mediaTimeSec);
   frameStats.add(frame);
+  const frameMs = performance.now() - startMs;
+  frameMsAvg = frameMsAvg === 0 ? frameMs : frameMsAvg * 0.9 + frameMs * 0.1;
   updateHud(frame.mediaTimeSec, frame.frameIndex);
 });
 
@@ -42,7 +48,8 @@ function updateHud(mediaTimeSec: number, frameIndex: number): void {
   hud.set('clip', stats.clipFps > 0 ? `${stats.clipFps.toFixed(2)} fps` : '–');
   hud.set('missed', `${String(stats.missedFrames)} frames`);
   hud.set('decoder drops', String(video.getVideoPlaybackQuality().droppedVideoFrames));
-  hud.set('seeks/jumps', String(stats.discontinuities));
+  hud.set('seeks/jumps', String(scheduler.discontinuityCount));
+  hud.set('frame ms', frameMsAvg.toFixed(2));
   hud.set('t', `${mediaTimeSec.toFixed(3)} s`);
   hud.set('frame', `#${String(frameIndex)}`);
 }
@@ -69,6 +76,7 @@ async function openClip(load: () => Promise<VideoInfo>): Promise<void> {
   videoCanvas.detach();
   controls.detach();
   frameStats.reset();
+  frameMsAvg = 0;
   hud.clear();
   showMessage('Loading…', false);
   try {

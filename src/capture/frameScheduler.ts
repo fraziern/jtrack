@@ -27,6 +27,11 @@ export class FrameScheduler {
   private readonly discontinuities = new DiscontinuityDetector();
   private readonly listeners: FrameListener[] = [];
 
+  /** Seeks plus unannounced jumps since start(); for the HUD. */
+  get discontinuityCount(): number {
+    return this.discontinuities.eventCount;
+  }
+
   onFrame(listener: FrameListener): void {
     this.listeners.push(listener);
   }

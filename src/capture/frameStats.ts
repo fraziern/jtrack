@@ -21,12 +21,10 @@ export interface FrameStatsSnapshot {
   clipFps: number;
   /** Frames presented that the callback never saw, since the last reset. */
   missedFrames: number;
-  /** Seeks / loops / jumps seen since the last reset (not counting the first frame). */
-  discontinuities: number;
 }
 
 /**
- * Rolling frame-rate and dropped-frame statistics. Pure: no DOM or clock access,
+ * Rolling frame-rate and missed-frame statistics. Pure: no DOM or clock access,
  * so it can be unit-tested and replayed.
  */
 export class FrameStats {
@@ -34,7 +32,6 @@ export class FrameStats {
   private readonly mediaDeltasSec: number[] = [];
   private lastSample: FrameSample | null = null;
   private missedFrames = 0;
-  private discontinuities = 0;
 
   /**
    * @param windowMs wall-clock window for captureFps
@@ -50,16 +47,13 @@ export class FrameStats {
     this.mediaDeltasSec.length = 0;
     this.lastSample = null;
     this.missedFrames = 0;
-    this.discontinuities = 0;
   }
 
   add(sample: FrameSample): void {
     const last = this.lastSample;
     if (sample.discontinuity || last === null) {
       // Restart the capture window; drops can't be judged across a seek. Clip-fps deltas
-      // stay valid (same clip), so keep them. One seek flags several consecutive frames,
-      // so count only the first of a run.
-      if (last !== null && !last.discontinuity) this.discontinuities++;
+      // stay valid (same clip), so keep them. (Seeks are counted by DiscontinuityDetector.)
       this.wallTimesMs.length = 0;
     } else {
       const missed = sample.presentedFrames - last.presentedFrames - 1;
@@ -97,7 +91,6 @@ export class FrameStats {
       captureFps: this.captureFps(),
       clipFps: this.clipFps(),
       missedFrames: this.missedFrames,
-      discontinuities: this.discontinuities,
     };
   }
 

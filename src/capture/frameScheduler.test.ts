@@ -74,6 +74,7 @@ describe('FrameScheduler', () => {
     present(10);
     present(10 + 1 / 60);
     expect(flags).toEqual([true, false, true, true, false]);
+    expect(scheduler.discontinuityCount).toBe(1);
   });
 
   it('stop() cancels the pending callback and detaches seek listeners', () => {

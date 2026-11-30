@@ -46,7 +46,6 @@ describe('FrameStats', () => {
       captureFps: 0,
       clipFps: 0,
       missedFrames: 0,
-      discontinuities: 0,
     });
   });
 
@@ -85,7 +84,7 @@ describe('FrameStats', () => {
     expect(s.clipFps).toBeCloseTo(60, 1);
   });
 
-  it('does not count a seek as dropped frames and restarts the rate windows', () => {
+  it('does not count a seek as missed frames and restarts the rate windows', () => {
     const stats = new FrameStats();
     const last = play(stats, { clipFps: 60, frames: 60 });
     stats.add({
@@ -98,7 +97,6 @@ describe('FrameStats', () => {
     const afterSeek = stats.snapshot();
     expect(afterSeek.captureFps).toBe(0);
     expect(afterSeek.missedFrames).toBe(0);
-    expect(afterSeek.discontinuities).toBe(1);
     expect(afterSeek.clipFps).toBeCloseTo(60, 1); // same clip: clip-fps history is kept
     play(stats, {
       clipFps: 60,
@@ -154,29 +152,6 @@ describe('FrameStats', () => {
     const s = stats.snapshot();
     expect(s.clipFps).toBeCloseTo(60, 1);
     expect(s.missedFrames).toBe(0);
-  });
-
-  it('one seek counts once, even though several consecutive frames are flagged', () => {
-    const stats = new FrameStats();
-    const last = play(stats, { clipFps: 60, frames: 30 });
-    // DiscontinuityDetector flags e.g. a stale frame, the post-seek frame and one extra.
-    for (let i = 1; i <= 3; i++) {
-      stats.add({
-        nowMs: last.nowMs + i * 16.7,
-        mediaTimeSec: 10 + i / 60,
-        presentedFrames: last.presentedFrames + i,
-        playbackRate: 1,
-        discontinuity: true,
-      });
-    }
-    play(stats, {
-      clipFps: 60,
-      frames: 10,
-      startFrame: 604,
-      startMs: last.nowMs + 70,
-      startPresented: last.presentedFrames + 4,
-    });
-    expect(stats.snapshot().discontinuities).toBe(1);
   });
 
   it('restartCaptureWindow drops the paused gap from capture fps', () => {

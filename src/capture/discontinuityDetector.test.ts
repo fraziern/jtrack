@@ -47,11 +47,39 @@ describe('DiscontinuityDetector', () => {
     expect(d.check(frame(4 + 60))).toBe(true); // 1 s jump
   });
 
+  it('counts every seek, including consecutive seeks while paused', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0)); // first frame after load: not an event
+    for (const target of [100, 200, 300]) {
+      // While paused, each seek presents exactly one (flagged) frame.
+      d.onSeeking();
+      d.onSeeked();
+      expect(d.check(frame(target))).toBe(true);
+    }
+    expect(d.eventCount).toBe(3);
+  });
+
+  it('counts an unannounced jump once, and does not count the jump a seek causes', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.check(frame(1));
+    d.check(frame(0)); // loop back, no seek event
+    expect(d.eventCount).toBe(1);
+    d.onSeeking();
+    d.check(frame(500)); // jump caused by the seek
+    d.onSeeked();
+    d.check(frame(501));
+    d.check(frame(502));
+    expect(d.eventCount).toBe(2);
+  });
+
   it('reset makes the next frame a discontinuity', () => {
     const d = new DiscontinuityDetector();
     d.check(frame(0));
     d.check(frame(1));
+    d.onSeeking();
     d.reset();
+    expect(d.eventCount).toBe(0);
     expect(d.check(frame(2))).toBe(true);
   });
 });

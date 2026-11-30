@@ -1,0 +1,42 @@
+/**
+ * Small text overlay for live numbers (fps, timings). Values are set freely each frame;
+ * the DOM is only touched every `refreshMs` to keep layout cost off the frame path.
+ */
+export class Hud {
+  private readonly values = new Map<string, string>();
+  private dirty = false;
+  private readonly timerId: number;
+
+  constructor(
+    private readonly el: HTMLElement,
+    refreshMs = 250,
+  ) {
+    this.timerId = window.setInterval(() => {
+      this.render();
+    }, refreshMs);
+  }
+
+  set(label: string, value: string): void {
+    if (this.values.get(label) !== value) {
+      this.values.set(label, value);
+      this.dirty = true;
+    }
+  }
+
+  clear(): void {
+    this.values.clear();
+    this.dirty = true;
+    this.render();
+  }
+
+  destroy(): void {
+    window.clearInterval(this.timerId);
+  }
+
+  private render(): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.el.textContent = [...this.values].map(([label, value]) => `${label} ${value}`).join('\n');
+    this.el.hidden = this.values.size === 0;
+  }
+}

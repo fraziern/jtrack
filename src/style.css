@@ -51,6 +51,7 @@ h1 {
 }
 
 .stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -77,4 +78,17 @@ h1 {
 
 .stage-message.error {
   color: #f77;
+}
+
+.hud {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: rgb(0 0 0 / 60%);
+  border-radius: 4px;
+  pointer-events: none;
 }

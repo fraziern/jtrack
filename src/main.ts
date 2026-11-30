@@ -1,4 +1,7 @@
+import { FrameScheduler } from './capture/frameScheduler';
+import { FrameStats } from './capture/frameStats';
 import { LoadSupersededError, VideoFileSource, type VideoInfo } from './capture/videoFileSource';
+import { Hud } from './ui/hud';
 import { PlaybackControls } from './ui/playbackControls';
 import { VideoCanvas } from './ui/videoCanvas';
 
@@ -21,8 +24,24 @@ const controls = new PlaybackControls({
   timeLabel: byId('time-label', HTMLSpanElement),
   rateSelect: byId('rate-select', HTMLSelectElement),
 });
-videoCanvas.onFrame((mediaTimeSec) => {
-  controls.updateTime(mediaTimeSec);
+const scheduler = new FrameScheduler();
+const frameStats = new FrameStats();
+const hud = new Hud(byId('hud', HTMLPreElement));
+
+scheduler.onFrame((frame) => {
+  videoCanvas.draw();
+  controls.updateTime(frame.mediaTimeSec);
+  frameStats.add(frame);
+  const stats = frameStats.snapshot();
+  hud.set('capture', `${stats.captureFps.toFixed(1)} fps`);
+  hud.set('clip   ', `${stats.clipFps.toFixed(2)} fps`);
+  hud.set('dropped', String(stats.droppedFrames));
+  hud.set('t      ', `${frame.mediaTimeSec.toFixed(3)} s`);
+  hud.set('frame  ', `#${String(frame.frameIndex)}`);
+});
+// The time label must follow seeks while paused, even if no frame callback fires.
+source.video.addEventListener('seeked', () => {
+  controls.updateTime(source.video.currentTime);
 });
 
 function showMessage(text: string, isError: boolean): void {
@@ -33,13 +52,17 @@ function showMessage(text: string, isError: boolean): void {
 }
 
 async function openClip(load: () => Promise<VideoInfo>): Promise<void> {
+  scheduler.stop();
   videoCanvas.detach();
   controls.detach();
+  frameStats.reset();
+  hud.clear();
   showMessage('Loading…', false);
   try {
     const info = await load();
     videoCanvas.attach(source.video);
     controls.attach(source.video);
+    scheduler.start(source.video);
     stageMessage.hidden = true;
     canvas.hidden = false;
     canvas.title = `${info.name} — ${String(info.widthPx)}×${String(info.heightPx)}`;

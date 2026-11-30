@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LoadSupersededError, VideoFileSource } from './videoFileSource';
 
 function makeSource(): { source: VideoFileSource; video: HTMLVideoElement } {
@@ -10,6 +10,10 @@ function makeSource(): { source: VideoFileSource; video: HTMLVideoElement } {
   Object.defineProperty(video, 'duration', { value: 12.5, configurable: true });
   return { source: new VideoFileSource(video), video };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('VideoFileSource', () => {
   it('resolves with the clip info on loadeddata', async () => {
@@ -44,7 +48,7 @@ describe('VideoFileSource', () => {
 
   it('loadFile and dispose also supersede a pending load', async () => {
     const { source } = makeSource();
-    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
     const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     const fromUrl = source.loadUrl('/a.mp4');
     const fromFile = source.loadFile(new File([], 'b.mp4'));
@@ -53,8 +57,6 @@ describe('VideoFileSource', () => {
     source.dispose();
     await expect(fromFile).rejects.toBeInstanceOf(LoadSupersededError);
     expect(revokeSpy).toHaveBeenCalledWith('blob:test');
-    createSpy.mockRestore();
-    revokeSpy.mockRestore();
   });
 
   it('removes its listeners once settled, so later events do nothing', async () => {

@@ -93,16 +93,21 @@ describe('PlaybackControls', () => {
   it('holding Space (key repeat) does not toggle again', () => {
     const { video, playSpy } = setup();
     controls?.attach(video);
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { code: 'Space', bubbles: true, repeat: true }),
-    );
+    const e = new KeyboardEvent('keydown', {
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+      repeat: true,
+    });
+    document.body.dispatchEvent(e);
     expect(playSpy).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(true); // still no page scroll while held
   });
 
   it('handles an infinite duration until the real one is known', () => {
     const { el, video } = setup(Number.POSITIVE_INFINITY);
     controls?.attach(video);
-    expect(el.seekSlider.max).not.toBe('Infinity');
+    expect(el.seekSlider.max).toBe('0');
     Object.defineProperty(video, 'duration', { value: 7.5 });
     video.dispatchEvent(new Event('durationchange'));
     expect(el.seekSlider.max).toBe('7.5');

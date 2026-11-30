@@ -23,6 +23,8 @@ function handlesSpaceItself(target: EventTarget | null): boolean {
 export class PlaybackControls {
   private video: HTMLVideoElement | null = null;
   private isScrubbing = false;
+  /** The pointer whose drag is scrubbing; only its release ends the drag. */
+  private scrubPointerId: number | null = null;
   private readonly listeners = new AbortController();
   /** Called when a slider drag starts (true) and ends (false); one drag = one seek gesture. */
   onScrubChange: ((scrubbing: boolean) => void) | null = null;
@@ -46,7 +48,9 @@ export class PlaybackControls {
     );
     el.seekSlider.addEventListener(
       'pointerdown',
-      () => {
+      (e) => {
+        if (this.scrubPointerId !== null) return; // a second finger joins the same drag
+        this.scrubPointerId = e.pointerId;
         this.setScrubbing(true);
       },
       opts,
@@ -58,16 +62,32 @@ export class PlaybackControls {
       },
       opts,
     );
-    // A click without movement fires no `change`, so end scrubbing on any pointer release.
+    // A click without movement fires no `change`, so end scrubbing on the release of the
+    // pointer that started it, anywhere on the page.
     for (const type of ['pointerup', 'pointercancel'] as const) {
       document.addEventListener(
         type,
-        () => {
-          this.setScrubbing(false);
+        (e) => {
+          if (e.pointerId === this.scrubPointerId) this.setScrubbing(false);
         },
         opts,
       );
     }
+    // The release can be lost (alt-tab or an OS dialog mid-drag); don't stay scrubbing forever.
+    el.seekSlider.addEventListener(
+      'lostpointercapture',
+      () => {
+        this.setScrubbing(false);
+      },
+      opts,
+    );
+    window.addEventListener(
+      'blur',
+      () => {
+        this.setScrubbing(false);
+      },
+      opts,
+    );
     el.rateSelect.addEventListener(
       'change',
       () => {
@@ -153,6 +173,7 @@ export class PlaybackControls {
   };
 
   private setScrubbing(scrubbing: boolean): void {
+    if (!scrubbing) this.scrubPointerId = null;
     if (this.isScrubbing === scrubbing) return;
     this.isScrubbing = scrubbing;
     this.onScrubChange?.(scrubbing);

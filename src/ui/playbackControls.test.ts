@@ -38,6 +38,21 @@ function setup(durationSec = 10): {
   return { el, video, playSpy };
 }
 
+function pointer(type: string, pointerId = 1): PointerEvent {
+  return new PointerEvent(type, { bubbles: true, pointerId });
+}
+
+/** Attaches a listener that records every scrub start (true) / end (false). */
+function recordScrub(): boolean[] {
+  const changes: boolean[] = [];
+  if (controls) {
+    controls.onScrubChange = (scrubbing) => {
+      changes.push(scrubbing);
+    };
+  }
+  return changes;
+}
+
 describe('PlaybackControls', () => {
   it('starts disabled and enables on attach with the clip duration', () => {
     const { el, video } = setup(10);
@@ -50,26 +65,45 @@ describe('PlaybackControls', () => {
   it('reports one scrub start and end per slider drag', () => {
     const { el, video } = setup();
     controls?.attach(video);
-    const changes: boolean[] = [];
-    if (controls) {
-      controls.onScrubChange = (scrubbing) => {
-        changes.push(scrubbing);
-      };
-    }
-    el.seekSlider.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    el.seekSlider.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    document.dispatchEvent(new Event('pointerup', { bubbles: true }));
-    document.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    const changes = recordScrub();
+    el.seekSlider.dispatchEvent(pointer('pointerdown'));
+    document.dispatchEvent(pointer('pointerup'));
+    document.dispatchEvent(pointer('pointerup'));
     expect(changes).toEqual([true, false]);
+  });
+
+  it('only the pointer that started the drag ends it (multi-touch)', () => {
+    const { el, video } = setup();
+    controls?.attach(video);
+    const changes = recordScrub();
+    el.seekSlider.dispatchEvent(pointer('pointerdown', 1));
+    el.seekSlider.dispatchEvent(pointer('pointerdown', 2));
+    document.dispatchEvent(pointer('pointerup', 2));
+    expect(changes).toEqual([true]);
+    document.dispatchEvent(pointer('pointercancel', 1));
+    expect(changes).toEqual([true, false]);
+  });
+
+  it('a lost release (window blur, lost capture) or detach ends the drag', () => {
+    const { el, video } = setup();
+    controls?.attach(video);
+    const changes = recordScrub();
+    el.seekSlider.dispatchEvent(pointer('pointerdown'));
+    window.dispatchEvent(new Event('blur'));
+    el.seekSlider.dispatchEvent(pointer('pointerdown'));
+    el.seekSlider.dispatchEvent(pointer('lostpointercapture'));
+    el.seekSlider.dispatchEvent(pointer('pointerdown'));
+    controls?.detach();
+    expect(changes).toEqual([true, false, true, false, true, false]);
   });
 
   it('a click on the slider without movement does not freeze it', () => {
     const { el, video } = setup();
     controls?.attach(video);
-    el.seekSlider.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    el.seekSlider.dispatchEvent(pointer('pointerdown'));
     controls?.updateTime(3);
     expect(el.seekSlider.value).toBe('0'); // scrubbing: frame updates must not move the thumb
-    document.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    document.dispatchEvent(pointer('pointerup'));
     controls?.updateTime(4);
     expect(el.seekSlider.value).toBe('4');
   });

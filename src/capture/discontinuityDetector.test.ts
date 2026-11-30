@@ -107,6 +107,34 @@ describe('DiscontinuityDetector', () => {
     expect(d.eventCount).toBe(0);
   });
 
+  it('a gesture that starts during a running seek merges into it', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.onSeeking(); // e.g. a keyboard seek still in progress
+    d.beginSeekGesture();
+    d.onSeeking();
+    d.onSeeked();
+    d.onSeeking();
+    d.onSeeked();
+    d.endSeekGesture();
+    expect(d.eventCount).toBe(1);
+  });
+
+  it('reset() ends an active gesture', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.beginSeekGesture();
+    d.onSeeking();
+    d.onSeeked();
+    d.reset();
+    d.check(frame(0));
+    d.onSeeking();
+    d.onSeeked();
+    d.onSeeking();
+    d.onSeeked();
+    expect(d.eventCount).toBe(2);
+  });
+
   it('a seek while playing counts once despite stale and pending flagged frames', () => {
     const d = new DiscontinuityDetector();
     d.check(frame(0));

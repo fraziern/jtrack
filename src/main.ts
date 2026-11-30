@@ -34,6 +34,10 @@ const controls = new PlaybackControls({
   rateSelect: byId('rate-select', HTMLSelectElement),
 });
 const scheduler = new FrameScheduler();
+controls.onScrubChange = (scrubbing) => {
+  if (scrubbing) scheduler.beginSeekGesture();
+  else scheduler.endSeekGesture();
+};
 const frameStats = new FrameStats();
 const hud = new Hud(byId('hud', HTMLPreElement));
 
@@ -154,8 +158,9 @@ async function activate(source: FrameSource, start: () => Promise<VideoInfo>): P
     canvas.title = `${info.name} — ${String(info.widthPx)}×${String(info.heightPx)}`;
   } catch (err) {
     if (err instanceof LoadSupersededError) return; // a newer start owns the UI now
-    if (activeSource === source)
-      showMessage(err instanceof Error ? err.message : String(err), true);
+    if (activeSource !== source) return;
+    activeSource = null;
+    showSourceError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -171,12 +176,17 @@ function openClip(load: () => Promise<VideoInfo>): Promise<void> {
 cameraSource.onEnded = () => {
   if (activeSource !== cameraSource) return;
   deactivate();
-  sourceSelect.value = 'file';
-  showMessage(
-    'The camera stopped (unplugged, or permission revoked). Choose Camera to retry.',
-    true,
-  );
+  showSourceError('The camera stopped (unplugged, or permission revoked). Choose Camera to retry.');
 };
+
+/**
+ * Shows an error with no source active. The select shows the blank option, so choosing
+ * Camera (retry) or Clip (resume the last clip) is a real change and fires `change`.
+ */
+function showSourceError(text: string): void {
+  sourceSelect.value = '';
+  showMessage(text, true);
+}
 
 sourceSelect.addEventListener('change', () => {
   if (sourceSelect.value === 'camera') {

@@ -24,6 +24,8 @@ export class PlaybackControls {
   private video: HTMLVideoElement | null = null;
   private isScrubbing = false;
   private readonly listeners = new AbortController();
+  /** Called when a slider drag starts (true) and ends (false); one drag = one seek gesture. */
+  onScrubChange: ((scrubbing: boolean) => void) | null = null;
 
   constructor(private readonly el: PlaybackControlsElements) {
     for (const rate of playbackRates) {
@@ -45,7 +47,7 @@ export class PlaybackControls {
     el.seekSlider.addEventListener(
       'pointerdown',
       () => {
-        this.isScrubbing = true;
+        this.setScrubbing(true);
       },
       opts,
     );
@@ -61,7 +63,7 @@ export class PlaybackControls {
       document.addEventListener(
         type,
         () => {
-          this.isScrubbing = false;
+          this.setScrubbing(false);
         },
         opts,
       );
@@ -150,8 +152,14 @@ export class PlaybackControls {
     this.el.playButton.textContent = playing ? 'Pause' : 'Play';
   };
 
+  private setScrubbing(scrubbing: boolean): void {
+    if (this.isScrubbing === scrubbing) return;
+    this.isScrubbing = scrubbing;
+    this.onScrubChange?.(scrubbing);
+  }
+
   private reset(): void {
-    this.isScrubbing = false;
+    this.setScrubbing(false);
     this.el.seekSlider.max = '0';
     this.el.seekSlider.value = '0';
     this.el.timeLabel.textContent = `${formatTimeSec(0)} / ${formatTimeSec(0)}`;

@@ -32,6 +32,15 @@ export class FrameScheduler {
     return this.discontinuities.eventCount;
   }
 
+  /** All seeks between begin and end (e.g. one slider drag) count as one seek. */
+  beginSeekGesture(): void {
+    this.discontinuities.beginSeekGesture();
+  }
+
+  endSeekGesture(): void {
+    this.discontinuities.endSeekGesture();
+  }
+
   onFrame(listener: FrameListener): void {
     this.listeners.push(listener);
   }

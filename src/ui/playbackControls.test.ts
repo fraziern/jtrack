@@ -47,6 +47,22 @@ describe('PlaybackControls', () => {
     expect(el.seekSlider.max).toBe('10');
   });
 
+  it('reports one scrub start and end per slider drag', () => {
+    const { el, video } = setup();
+    controls?.attach(video);
+    const changes: boolean[] = [];
+    if (controls) {
+      controls.onScrubChange = (scrubbing) => {
+        changes.push(scrubbing);
+      };
+    }
+    el.seekSlider.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    el.seekSlider.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    document.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    document.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    expect(changes).toEqual([true, false]);
+  });
+
   it('a click on the slider without movement does not freeze it', () => {
     const { el, video } = setup();
     controls?.attach(video);

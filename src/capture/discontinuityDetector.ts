@@ -15,6 +15,8 @@ export class DiscontinuityDetector {
   private pending = true; // the very first frame is a discontinuity
   private lastMediaTimeSec = Number.NEGATIVE_INFINITY;
   private count = 0;
+  private gestureActive = false;
+  private gestureCounted = false;
 
   /** @param maxForwardJumpSec a forward step bigger than this is treated as a jump */
   constructor(private readonly maxForwardJumpSec = 0.5) {}
@@ -29,11 +31,30 @@ export class DiscontinuityDetector {
     this.seekInProgress = false;
     this.pending = true;
     this.lastMediaTimeSec = Number.NEGATIVE_INFINITY;
+    this.gestureActive = false;
+    this.gestureCounted = false;
+  }
+
+  /**
+   * A user gesture (slider drag) that may cause many seeks. Chrome usually finishes each
+   * seek before the next drag step, so `seekInProgress` alone can't merge them: every seek
+   * between begin and end counts as one event. Flagging of frames is unaffected.
+   */
+  beginSeekGesture(): void {
+    this.gestureActive = true;
+    this.gestureCounted = false;
+  }
+
+  endSeekGesture(): void {
+    this.gestureActive = false;
   }
 
   onSeeking(): void {
-    // A slider drag fires `seeking` repeatedly before any `seeked`: that's one seek.
-    if (!this.seekInProgress) this.count++;
+    // Overlapping seeks (a new one aborts the one in progress) are one event, and so are
+    // all seeks within one gesture.
+    const merged = this.seekInProgress || (this.gestureActive && this.gestureCounted);
+    if (!merged) this.count++;
+    if (this.gestureActive) this.gestureCounted = true;
     this.seekInProgress = true;
     this.pending = true;
   }

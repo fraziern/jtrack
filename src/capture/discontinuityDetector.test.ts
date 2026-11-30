@@ -82,6 +82,31 @@ describe('DiscontinuityDetector', () => {
     expect(d.eventCount).toBe(1);
   });
 
+  it('a drag whose seeks each complete (Chrome, local file) counts as one seek', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.beginSeekGesture();
+    for (const target of [100, 150, 200, 250]) {
+      d.onSeeking();
+      d.onSeeked();
+      expect(d.check(frame(target))).toBe(true); // frames are still flagged
+    }
+    d.endSeekGesture();
+    expect(d.eventCount).toBe(1);
+    d.onSeeking(); // a later click is a new seek
+    d.onSeeked();
+    d.check(frame(400));
+    expect(d.eventCount).toBe(2);
+  });
+
+  it('a gesture with no seek (pointer down and up on the thumb) counts nothing', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.beginSeekGesture();
+    d.endSeekGesture();
+    expect(d.eventCount).toBe(0);
+  });
+
   it('a seek while playing counts once despite stale and pending flagged frames', () => {
     const d = new DiscontinuityDetector();
     d.check(frame(0));

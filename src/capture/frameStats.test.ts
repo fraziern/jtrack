@@ -45,7 +45,7 @@ describe('FrameStats', () => {
     expect(stats.snapshot()).toEqual({
       captureFps: 0,
       clipFps: 0,
-      droppedFrames: 0,
+      missedFrames: 0,
       discontinuities: 0,
     });
   });
@@ -56,7 +56,7 @@ describe('FrameStats', () => {
     const s = stats.snapshot();
     expect(s.captureFps).toBeCloseTo(59.7, 1);
     expect(s.clipFps).toBeCloseTo(59.7, 1);
-    expect(s.droppedFrames).toBe(0);
+    expect(s.missedFrames).toBe(0);
   });
 
   it('capture fps follows playback rate; clip fps does not', () => {
@@ -81,7 +81,7 @@ describe('FrameStats', () => {
       });
     }
     const s = stats.snapshot();
-    expect(s.droppedFrames).toBe(6);
+    expect(s.missedFrames).toBe(6);
     expect(s.clipFps).toBeCloseTo(60, 1);
   });
 
@@ -97,7 +97,7 @@ describe('FrameStats', () => {
     });
     const afterSeek = stats.snapshot();
     expect(afterSeek.captureFps).toBe(0);
-    expect(afterSeek.droppedFrames).toBe(0);
+    expect(afterSeek.missedFrames).toBe(0);
     expect(afterSeek.discontinuities).toBe(1);
     expect(afterSeek.clipFps).toBeCloseTo(60, 1); // same clip: clip-fps history is kept
     play(stats, {
@@ -107,7 +107,7 @@ describe('FrameStats', () => {
       startMs: last.nowMs + 600,
       startPresented: last.presentedFrames + 2,
     });
-    expect(stats.snapshot().droppedFrames).toBe(0);
+    expect(stats.snapshot().missedFrames).toBe(0);
   });
 
   it('capture fps only uses the recent wall-clock window', () => {
@@ -153,10 +153,49 @@ describe('FrameStats', () => {
     }
     const s = stats.snapshot();
     expect(s.clipFps).toBeCloseTo(60, 1);
-    expect(s.droppedFrames).toBe(0);
+    expect(s.missedFrames).toBe(0);
   });
 
-  it('reset clears dropped frames', () => {
+  it('one seek counts once, even though several consecutive frames are flagged', () => {
+    const stats = new FrameStats();
+    const last = play(stats, { clipFps: 60, frames: 30 });
+    // DiscontinuityDetector flags e.g. a stale frame, the post-seek frame and one extra.
+    for (let i = 1; i <= 3; i++) {
+      stats.add({
+        nowMs: last.nowMs + i * 16.7,
+        mediaTimeSec: 10 + i / 60,
+        presentedFrames: last.presentedFrames + i,
+        playbackRate: 1,
+        discontinuity: true,
+      });
+    }
+    play(stats, {
+      clipFps: 60,
+      frames: 10,
+      startFrame: 604,
+      startMs: last.nowMs + 70,
+      startPresented: last.presentedFrames + 4,
+    });
+    expect(stats.snapshot().discontinuities).toBe(1);
+  });
+
+  it('restartCaptureWindow drops the paused gap from capture fps', () => {
+    const stats = new FrameStats(1000);
+    const last = play(stats, { clipFps: 60, frames: 30 }); // 0.5 s of playback
+    // Pause for 0.6 s, then resume: without a restart the window spans the gap.
+    stats.restartCaptureWindow();
+    play(stats, {
+      clipFps: 60,
+      frames: 10,
+      startFrame: 30,
+      startMs: last.nowMs + 600,
+      startPresented: last.presentedFrames + 1,
+    });
+    expect(stats.snapshot().captureFps).toBeCloseTo(60, 0);
+    expect(stats.snapshot().missedFrames).toBe(0);
+  });
+
+  it('reset clears missed frames', () => {
     const stats = new FrameStats();
     stats.add({
       nowMs: 0,
@@ -172,8 +211,8 @@ describe('FrameStats', () => {
       playbackRate: 1,
       discontinuity: false,
     });
-    expect(stats.snapshot().droppedFrames).toBe(2);
+    expect(stats.snapshot().missedFrames).toBe(2);
     stats.reset();
-    expect(stats.snapshot().droppedFrames).toBe(0);
+    expect(stats.snapshot().missedFrames).toBe(0);
   });
 });

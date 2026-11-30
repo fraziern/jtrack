@@ -20,7 +20,7 @@ export interface FrameStatsSnapshot {
    */
   clipFps: number;
   /** Frames presented that the callback never saw, since the last reset. */
-  droppedFrames: number;
+  missedFrames: number;
   /** Seeks / loops / jumps seen since the last reset (not counting the first frame). */
   discontinuities: number;
 }
@@ -33,7 +33,7 @@ export class FrameStats {
   private readonly wallTimesMs: number[] = [];
   private readonly mediaDeltasSec: number[] = [];
   private lastSample: FrameSample | null = null;
-  private droppedFrames = 0;
+  private missedFrames = 0;
   private discontinuities = 0;
 
   /**
@@ -49,7 +49,7 @@ export class FrameStats {
     this.wallTimesMs.length = 0;
     this.mediaDeltasSec.length = 0;
     this.lastSample = null;
-    this.droppedFrames = 0;
+    this.missedFrames = 0;
     this.discontinuities = 0;
   }
 
@@ -57,12 +57,13 @@ export class FrameStats {
     const last = this.lastSample;
     if (sample.discontinuity || last === null) {
       // Restart the capture window; drops can't be judged across a seek. Clip-fps deltas
-      // stay valid (same clip), so keep them.
-      if (last !== null) this.discontinuities++;
+      // stay valid (same clip), so keep them. One seek flags several consecutive frames,
+      // so count only the first of a run.
+      if (last !== null && !last.discontinuity) this.discontinuities++;
       this.wallTimesMs.length = 0;
     } else {
       const missed = sample.presentedFrames - last.presentedFrames - 1;
-      if (missed > 0) this.droppedFrames += missed;
+      if (missed > 0) this.missedFrames += missed;
       const deltaSec = sample.mediaTimeSec - last.mediaTimeSec;
       // Above 1x the display can't show every frame: media time steps by several frames
       // per presented frame, and that's playback, not a property of the clip.
@@ -83,11 +84,19 @@ export class FrameStats {
     this.lastSample = sample;
   }
 
+  /**
+   * Restart the capture-fps window, e.g. on resume after a pause, so the paused gap
+   * doesn't drag the rate down. Missed-frame and clip-fps history are kept.
+   */
+  restartCaptureWindow(): void {
+    this.wallTimesMs.length = 0;
+  }
+
   snapshot(): FrameStatsSnapshot {
     return {
       captureFps: this.captureFps(),
       clipFps: this.clipFps(),
-      droppedFrames: this.droppedFrames,
+      missedFrames: this.missedFrames,
       discontinuities: this.discontinuities,
     };
   }

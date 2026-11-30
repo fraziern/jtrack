@@ -40,7 +40,7 @@ function updateHud(mediaTimeSec: number, frameIndex: number): void {
   const video = source.video;
   hud.set('capture', video.paused ? 'paused' : `${stats.captureFps.toFixed(1)} fps`);
   hud.set('clip', stats.clipFps > 0 ? `${stats.clipFps.toFixed(2)} fps` : '–');
-  hud.set('missed', `${String(stats.droppedFrames)} frames`);
+  hud.set('missed', `${String(stats.missedFrames)} frames`);
   hud.set('decoder drops', String(video.getVideoPlaybackQuality().droppedVideoFrames));
   hud.set('seeks/jumps', String(stats.discontinuities));
   hud.set('t', `${mediaTimeSec.toFixed(3)} s`);
@@ -48,6 +48,9 @@ function updateHud(mediaTimeSec: number, frameIndex: number): void {
 }
 source.video.addEventListener('pause', () => {
   hud.set('capture', 'paused');
+});
+source.video.addEventListener('play', () => {
+  frameStats.restartCaptureWindow();
 });
 // The time label must follow seeks while paused, even if no frame callback fires.
 source.video.addEventListener('seeked', () => {

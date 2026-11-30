@@ -54,6 +54,10 @@ describe('FrameScheduler', () => {
       [1, 1 / 60, false],
     ]);
     expect(frames[1]?.widthPx).toBe(1920);
+    expect(frames[1]?.playbackRate).toBe(1);
+    video.playbackRate = 2;
+    present(2 / 60);
+    expect(frames[2]?.playbackRate).toBe(2);
   });
 
   it('flags the first post-seek frame even when a stale frame arrives after `seeking`', () => {

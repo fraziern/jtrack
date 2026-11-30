@@ -79,9 +79,20 @@ describe('PlaybackControls', () => {
     el.seekSlider.dispatchEvent(pointer('pointerdown', 1));
     el.seekSlider.dispatchEvent(pointer('pointerdown', 2));
     document.dispatchEvent(pointer('pointerup', 2));
+    el.seekSlider.dispatchEvent(pointer('lostpointercapture', 2)); // Chrome, touch
     expect(changes).toEqual([true]);
+    controls?.updateTime(5);
+    expect(el.seekSlider.value).toBe('0'); // still scrubbing: thumb stays under finger 1
     document.dispatchEvent(pointer('pointercancel', 1));
     expect(changes).toEqual([true, false]);
+  });
+
+  it('a blur with no drag active reports nothing', () => {
+    const { video } = setup();
+    controls?.attach(video);
+    const changes = recordScrub();
+    window.dispatchEvent(new Event('blur'));
+    expect(changes).toEqual([]);
   });
 
   it('a lost release (window blur, lost capture) or detach ends the drag', () => {

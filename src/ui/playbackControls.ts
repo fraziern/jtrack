@@ -76,8 +76,9 @@ export class PlaybackControls {
     // The release can be lost (alt-tab or an OS dialog mid-drag); don't stay scrubbing forever.
     el.seekSlider.addEventListener(
       'lostpointercapture',
-      () => {
-        this.setScrubbing(false);
+      (e) => {
+        // Touch/pen get implicit capture per finger: only the dragging pointer's loss counts.
+        if (e.pointerId === this.scrubPointerId) this.setScrubbing(false);
       },
       opts,
     );

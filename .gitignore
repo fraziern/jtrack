@@ -1,5 +1,7 @@
 node_modules/
 dist/
+coverage/
+.env*
 *.local
 
 # Private footage, ground-truth logs and datasets (SPEC D12) — never commit

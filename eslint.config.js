@@ -5,8 +5,18 @@ import prettier from 'eslint-config-prettier';
 export default tseslint.config(
   { ignores: ['dist/', 'node_modules/', 'fixtures-private/', 'training/', 'public/'] },
   js.configs.recommended,
-  ...tseslint.configs.strict,
+  // Type-aware rules (e.g. no-floating-promises) matter for async camera/worker/model code.
+  ...tseslint.configs.strictTypeChecked,
   {
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  // Plain JS config files aren't in tsconfig, so skip type-aware linting for them.
+  { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
+  {
+    // CLAUDE.md: no `any` in track/ or game/. strict already errors on it; this pins the rule
+    // so loosening the global config can't silently relax these folders.
     files: ['src/track/**/*.ts', 'src/game/**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'error' },
   },

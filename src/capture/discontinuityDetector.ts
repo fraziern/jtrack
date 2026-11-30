@@ -6,7 +6,7 @@
  * That is deliberately conservative: a pre-seek frame can still arrive after `seeking`,
  * and it must not clear the flag before the first post-seek frame is seen.
  *
- * It also counts discontinuity *events* (each `seeking`, plus jumps with no seek), because
+ * It also counts discontinuity *events* (each seek, plus jumps with no seek), because
  * counting flagged frames can't work: while paused every seek shows exactly one flagged
  * frame, so consecutive paused seeks would never form a new run.
  */
@@ -32,7 +32,8 @@ export class DiscontinuityDetector {
   }
 
   onSeeking(): void {
-    this.count++;
+    // A slider drag fires `seeking` repeatedly before any `seeked`: that's one seek.
+    if (!this.seekInProgress) this.count++;
     this.seekInProgress = true;
     this.pending = true;
   }

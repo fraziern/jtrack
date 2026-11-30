@@ -73,6 +73,39 @@ describe('DiscontinuityDetector', () => {
     expect(d.eventCount).toBe(2);
   });
 
+  it('a slider drag (many `seeking` before one `seeked`) counts as one seek', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    for (let i = 1; i <= 20; i++) d.onSeeking();
+    d.onSeeked();
+    d.check(frame(200));
+    expect(d.eventCount).toBe(1);
+  });
+
+  it('a seek while playing counts once despite stale and pending flagged frames', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(0));
+    d.check(frame(1));
+    d.onSeeking();
+    d.check(frame(2)); // stale pre-seek frame
+    d.check(frame(300)); // post-seek frame before `seeked`
+    d.onSeeked();
+    d.check(frame(301)); // pending: flagged, must not count as a jump
+    d.check(frame(302));
+    expect(d.eventCount).toBe(1);
+  });
+
+  it('a loop that fires seeking/seeked and then a backward frame counts once', () => {
+    const d = new DiscontinuityDetector();
+    d.check(frame(598)); // first frame (not an event), playing near the clip's end
+    d.check(frame(599));
+    d.onSeeking();
+    d.onSeeked();
+    expect(d.check(frame(0))).toBe(true);
+    d.check(frame(1));
+    expect(d.eventCount).toBe(1);
+  });
+
   it('reset makes the next frame a discontinuity', () => {
     const d = new DiscontinuityDetector();
     d.check(frame(0));

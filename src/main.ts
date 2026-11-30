@@ -2,6 +2,7 @@ import { FrameScheduler } from './capture/frameScheduler';
 import { FrameStats } from './capture/frameStats';
 import { LoadSupersededError, VideoFileSource, type VideoInfo } from './capture/videoFileSource';
 import { Hud } from './ui/hud';
+import { Ema } from './util/ema';
 import { PlaybackControls } from './ui/playbackControls';
 import { VideoCanvas } from './ui/videoCanvas';
 
@@ -28,17 +29,17 @@ const scheduler = new FrameScheduler();
 const frameStats = new FrameStats();
 const hud = new Hud(byId('hud', HTMLPreElement));
 
-let frameMsAvg = 0;
+// Main-thread (JS) time spent per frame, incl. HUD writes. GPU work from drawImage is
+// asynchronous and not included. Wall clock: perf HUD only, never physics.
+const frameCpuMs = new Ema(0.1);
 
 scheduler.onFrame((frame) => {
-  // Wall-clock cost of our per-frame work: perf HUD only, never physics.
   const startMs = performance.now();
   videoCanvas.draw();
   controls.updateTime(frame.mediaTimeSec);
   frameStats.add(frame);
-  const frameMs = performance.now() - startMs;
-  frameMsAvg = frameMsAvg === 0 ? frameMs : frameMsAvg * 0.9 + frameMs * 0.1;
   updateHud(frame.mediaTimeSec, frame.frameIndex);
+  frameCpuMs.add(performance.now() - startMs); // shown on the next HUD update
 });
 
 function updateHud(mediaTimeSec: number, frameIndex: number): void {
@@ -49,7 +50,7 @@ function updateHud(mediaTimeSec: number, frameIndex: number): void {
   hud.set('missed', `${String(stats.missedFrames)} frames`);
   hud.set('decoder drops', String(video.getVideoPlaybackQuality().droppedVideoFrames));
   hud.set('seeks/jumps', String(scheduler.discontinuityCount));
-  hud.set('frame ms', frameMsAvg.toFixed(2));
+  hud.set('frame cpu', Number.isNaN(frameCpuMs.value) ? '–' : `${frameCpuMs.value.toFixed(2)} ms`);
   hud.set('t', `${mediaTimeSec.toFixed(3)} s`);
   hud.set('frame', `#${String(frameIndex)}`);
 }
@@ -60,8 +61,10 @@ source.video.addEventListener('play', () => {
   frameStats.restartCaptureWindow();
 });
 // The time label must follow seeks while paused, even if no frame callback fires.
+// No frame callback fires if a paused seek lands on the frame already shown, so refresh here.
 source.video.addEventListener('seeked', () => {
   controls.updateTime(source.video.currentTime);
+  hud.set('seeks/jumps', String(scheduler.discontinuityCount));
 });
 
 function showMessage(text: string, isError: boolean): void {
@@ -76,7 +79,7 @@ async function openClip(load: () => Promise<VideoInfo>): Promise<void> {
   videoCanvas.detach();
   controls.detach();
   frameStats.reset();
-  frameMsAvg = 0;
+  frameCpuMs.reset();
   hud.clear();
   showMessage('Loading…', false);
   try {

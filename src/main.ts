@@ -1,3 +1,78 @@
-import { appTitle } from './util/appInfo';
+import { VideoFileSource, type VideoInfo } from './capture/videoFileSource';
+import { PlaybackControls } from './ui/playbackControls';
+import { VideoCanvas } from './ui/videoCanvas';
 
-document.title = appTitle;
+function byId<T extends HTMLElement>(id: string, type: new () => T): T {
+  const el = document.getElementById(id);
+  if (!(el instanceof type)) throw new Error(`Missing #${id}`);
+  return el;
+}
+
+const stage = byId('stage', HTMLElement);
+const stageMessage = byId('stage-message', HTMLParagraphElement);
+const canvas = byId('video-canvas', HTMLCanvasElement);
+const fileInput = byId('file-input', HTMLInputElement);
+
+const source = new VideoFileSource();
+const videoCanvas = new VideoCanvas(canvas);
+const controls = new PlaybackControls({
+  playButton: byId('play-button', HTMLButtonElement),
+  seekSlider: byId('seek-slider', HTMLInputElement),
+  timeLabel: byId('time-label', HTMLSpanElement),
+  rateSelect: byId('rate-select', HTMLSelectElement),
+});
+videoCanvas.onFrame((mediaTimeSec) => {
+  controls.updateTime(mediaTimeSec);
+});
+
+function showMessage(text: string, isError: boolean): void {
+  stageMessage.textContent = text;
+  stageMessage.classList.toggle('error', isError);
+  stageMessage.hidden = false;
+  canvas.hidden = true;
+}
+
+async function openClip(load: () => Promise<VideoInfo>): Promise<void> {
+  videoCanvas.detach();
+  showMessage('Loading…', false);
+  try {
+    const info = await load();
+    videoCanvas.attach(source.video);
+    controls.attach(source.video);
+    stageMessage.hidden = true;
+    canvas.hidden = false;
+    canvas.title = `${info.name} — ${String(info.widthPx)}×${String(info.heightPx)}`;
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : String(err), true);
+  }
+}
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files?.[0];
+  if (file !== undefined) void openClip(() => source.loadFile(file));
+  fileInput.value = '';
+});
+
+stage.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  stage.classList.add('drag-over');
+});
+stage.addEventListener('dragleave', () => {
+  stage.classList.remove('drag-over');
+});
+stage.addEventListener('drop', (e) => {
+  e.preventDefault();
+  stage.classList.remove('drag-over');
+  const file = e.dataTransfer?.files[0];
+  if (file !== undefined) void openClip(() => source.loadFile(file));
+});
+
+// Dev only: ?clip=/fixtures-private/name.mp4 loads a clip served by the Vite dev server (same origin).
+if (import.meta.env.DEV) {
+  const clipUrl = new URLSearchParams(location.search).get('clip');
+  if (clipUrl !== null) {
+    const url = new URL(clipUrl, location.origin);
+    if (url.origin === location.origin) void openClip(() => source.loadUrl(url.href));
+    else showMessage('?clip= must be a same-origin path (no external URLs).', true);
+  }
+}

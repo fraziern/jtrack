@@ -7,8 +7,25 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <main id="app">
+    <header class="toolbar">
       <h1>Juggle Targets</h1>
+      <label class="file-button">
+        Open clip…
+        <input id="file-input" type="file" accept="video/*" hidden />
+      </label>
+      <button id="play-button" type="button">Play</button>
+      <input id="seek-slider" type="range" min="0" max="0" step="any" value="0" aria-label="Seek" />
+      <span id="time-label" class="mono">0:00.000 / 0:00.000</span>
+      <label>
+        Speed
+        <select id="rate-select"></select>
+      </label>
+    </header>
+    <main id="stage" class="stage">
+      <canvas id="video-canvas" hidden></canvas>
+      <p id="stage-message" class="stage-message">
+        Open a juggling clip or drop a video file here.
+      </p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

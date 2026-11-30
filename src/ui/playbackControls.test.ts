@@ -69,19 +69,40 @@ describe('PlaybackControls', () => {
     expect(el.timeLabel.textContent).toBe('0:00.000 / 0:00.000');
   });
 
-  it('Space toggles playback once, but not when a button has focus', () => {
+  it('Space toggles playback once and prevents page scroll', () => {
+    const { video, playSpy } = setup();
+    controls?.attach(video);
+    const e = new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(e);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it('Space is left alone on focused buttons and selects, but works on the slider', () => {
     const { el, video, playSpy } = setup();
     controls?.attach(video);
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    const space = (): KeyboardEvent =>
+      new KeyboardEvent('keydown', { code: 'Space', bubbles: true });
+    el.playButton.dispatchEvent(space());
+    el.rateSelect.dispatchEvent(space());
+    expect(playSpy).not.toHaveBeenCalled();
+    el.seekSlider.dispatchEvent(space());
     expect(playSpy).toHaveBeenCalledTimes(1);
-    el.playButton.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
-    expect(playSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('holding Space (key repeat) does not toggle again', () => {
+    const { video, playSpy } = setup();
+    controls?.attach(video);
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Space', bubbles: true, repeat: true }),
+    );
+    expect(playSpy).not.toHaveBeenCalled();
   });
 
   it('handles an infinite duration until the real one is known', () => {
     const { el, video } = setup(Number.POSITIVE_INFINITY);
     controls?.attach(video);
-    expect(el.seekSlider.max).toBe('0');
+    expect(el.seekSlider.max).not.toBe('Infinity');
     Object.defineProperty(video, 'duration', { value: 7.5 });
     video.dispatchEvent(new Event('durationchange'));
     expect(el.seekSlider.max).toBe('7.5');

@@ -9,10 +9,10 @@ export interface PlaybackControlsElements {
   rateSelect: HTMLSelectElement;
 }
 
-/** Elements that handle Space themselves (activation, typing, opening a list). */
+/** Elements that handle Space themselves (activation, typing, opening a list). Range sliders don't. */
 function handlesSpaceItself(target: EventTarget | null): boolean {
   return (
-    target instanceof HTMLInputElement ||
+    (target instanceof HTMLInputElement && target.type !== 'range') ||
     target instanceof HTMLButtonElement ||
     target instanceof HTMLSelectElement ||
     target instanceof HTMLTextAreaElement
@@ -78,6 +78,7 @@ export class PlaybackControls {
       (e) => {
         if (e.code === 'Space' && !handlesSpaceItself(e.target)) {
           e.preventDefault();
+          if (e.repeat) return; // holding Space must not toggle repeatedly
           this.togglePlay();
         }
       },

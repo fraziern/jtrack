@@ -33,13 +33,28 @@ describe('VideoFileSource', () => {
     await expect(second).resolves.toMatchObject({ name: 'b.mp4' });
   });
 
-  it('an error during the newer load does not also reject the superseded load twice', async () => {
+  it('an error during the newer load rejects only the newer load with a load error', async () => {
     const { source, video } = makeSource();
     const first = source.loadUrl('/a.mp4');
     const second = source.loadUrl('/b.mp4');
     video.dispatchEvent(new Event('error'));
     await expect(first).rejects.toBeInstanceOf(LoadSupersededError);
     await expect(second).rejects.toThrow('Could not load "b.mp4"');
+  });
+
+  it('loadFile and dispose also supersede a pending load', async () => {
+    const { source } = makeSource();
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const fromUrl = source.loadUrl('/a.mp4');
+    const fromFile = source.loadFile(new File([], 'b.mp4'));
+    await expect(fromUrl).rejects.toBeInstanceOf(LoadSupersededError);
+    vi.spyOn(source.video, 'pause').mockImplementation(() => undefined);
+    source.dispose();
+    await expect(fromFile).rejects.toBeInstanceOf(LoadSupersededError);
+    expect(revokeSpy).toHaveBeenCalledWith('blob:test');
+    createSpy.mockRestore();
+    revokeSpy.mockRestore();
   });
 
   it('removes its listeners once settled, so later events do nothing', async () => {

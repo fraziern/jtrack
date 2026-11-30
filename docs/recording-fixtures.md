@@ -46,7 +46,7 @@ Start every clip with **~3 s standing still, then show each ball to the camera o
 | E1    | Lights on                 | Cascade with **LEDs switched off**                                                              | 45 s         | Detector training: unlit balls (M4)      |
 | F1    | Lights on                 | Cascade in **different clothing**, or another spot in the room                                  | 45 s         | Detector training variety (M4)           |
 
-**A1, A2 and C1 are enough to start development.** Record B1 and D1 before tracking (M2) is signed off; E1/F1 aren't needed until M4.
+**A1–A3, B1, C1 and D1 are all required to finish step 0.5** (they record easily in one session). E1/F1 aren't needed until M4.
 
 For the peak ground truth (step 3.7), every clip just needs ≥ 50 clean throws. 45–60 s of cascade gives plenty.
 

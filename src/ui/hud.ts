@@ -23,6 +23,10 @@ export class Hud {
     }
   }
 
+  has(label: string): boolean {
+    return this.values.has(label);
+  }
+
   clear(): void {
     this.values.clear();
     this.dirty = true;

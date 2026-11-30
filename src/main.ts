@@ -1,6 +1,9 @@
+import { CameraSource } from './capture/cameraSource';
 import { FrameScheduler } from './capture/frameScheduler';
+import { LoadSupersededError, type FrameSource, type VideoInfo } from './capture/frameSource';
 import { FrameStats } from './capture/frameStats';
-import { LoadSupersededError, VideoFileSource, type VideoInfo } from './capture/videoFileSource';
+import { VideoFileSource } from './capture/videoFileSource';
+import { drawDebugMarker } from './ui/debugMarker';
 import { Hud } from './ui/hud';
 import { Ema } from './util/ema';
 import { PlaybackControls } from './ui/playbackControls';
@@ -16,8 +19,13 @@ const stage = byId('stage', HTMLElement);
 const stageMessage = byId('stage-message', HTMLParagraphElement);
 const canvas = byId('video-canvas', HTMLCanvasElement);
 const fileInput = byId('file-input', HTMLInputElement);
+const sourceSelect = byId('source-select', HTMLSelectElement);
+const mirrorToggle = byId('mirror-toggle', HTMLInputElement);
+const markerToggle = byId('marker-toggle', HTMLInputElement);
+const idleMessage = stageMessage.textContent.trim();
 
-const source = new VideoFileSource();
+const fileSource = new VideoFileSource();
+const cameraSource = new CameraSource();
 const videoCanvas = new VideoCanvas(canvas);
 const controls = new PlaybackControls({
   playButton: byId('play-button', HTMLButtonElement),
@@ -33,6 +41,24 @@ const hud = new Hud(byId('hud', HTMLPreElement));
 // asynchronous and not included. Wall clock: perf HUD only, never physics.
 const frameCpuMs = new Ema(0.1);
 
+/** The source whose frames are shown (or are being started); null when nothing is. */
+let activeSource: FrameSource | null = null;
+/** The last clip that finished loading, so switching back from the camera can resume it. */
+let loadedClip: VideoInfo | null = null;
+/** Listeners on the active source's <video>; aborted when it changes. */
+let videoListeners: AbortController | null = null;
+
+videoCanvas.mirrored = mirrorToggle.checked;
+mirrorToggle.addEventListener('change', () => {
+  videoCanvas.mirrored = mirrorToggle.checked;
+});
+videoCanvas.addOverlay((ctx, view) => {
+  if (markerToggle.checked) drawDebugMarker(ctx, view);
+});
+markerToggle.addEventListener('change', () => {
+  videoCanvas.draw();
+});
+
 scheduler.onFrame((frame) => {
   const startMs = performance.now();
   videoCanvas.draw();
@@ -43,8 +69,9 @@ scheduler.onFrame((frame) => {
 });
 
 function updateHud(mediaTimeSec: number, frameIndex: number): void {
+  const video = activeSource?.video;
+  if (video === undefined) return;
   const stats = frameStats.snapshot();
-  const video = source.video;
   hud.set('capture', video.paused ? 'paused' : `${stats.captureFps.toFixed(1)} fps`);
   hud.set('clip', stats.clipFps > 0 ? `${stats.clipFps.toFixed(2)} fps` : '–');
   hud.set('missed', `${String(stats.missedFrames)} frames`);
@@ -54,18 +81,36 @@ function updateHud(mediaTimeSec: number, frameIndex: number): void {
   hud.set('t', `${mediaTimeSec.toFixed(3)} s`);
   hud.set('frame', `#${String(frameIndex)}`);
 }
-source.video.addEventListener('pause', () => {
-  hud.set('capture', 'paused');
-});
-source.video.addEventListener('play', () => {
-  frameStats.restartCaptureWindow();
-});
-// The time label must follow seeks while paused, even if no frame callback fires.
-// No frame callback fires if a paused seek lands on the frame already shown, so refresh here.
-source.video.addEventListener('seeked', () => {
-  controls.updateTime(source.video.currentTime);
-  hud.set('seeks/jumps', String(scheduler.discontinuityCount));
-});
+
+function listenToVideo(video: HTMLVideoElement): void {
+  videoListeners = new AbortController();
+  const opts = { signal: videoListeners.signal };
+  video.addEventListener(
+    'pause',
+    () => {
+      hud.set('capture', 'paused');
+    },
+    opts,
+  );
+  video.addEventListener(
+    'play',
+    () => {
+      frameStats.restartCaptureWindow();
+    },
+    opts,
+  );
+  // The time label must follow seeks while paused, even if no frame callback fires.
+  // No frame callback fires if a paused seek lands on the frame already shown, so refresh here.
+  video.addEventListener(
+    'seeked',
+    () => {
+      controls.updateTime(video.currentTime);
+      // Only once the first frame has filled the HUD, so the line order stays stable.
+      if (hud.has('seeks/jumps')) hud.set('seeks/jumps', String(scheduler.discontinuityCount));
+    },
+    opts,
+  );
+}
 
 function showMessage(text: string, isError: boolean): void {
   stageMessage.textContent = text;
@@ -74,31 +119,67 @@ function showMessage(text: string, isError: boolean): void {
   canvas.hidden = true;
 }
 
-async function openClip(load: () => Promise<VideoInfo>): Promise<void> {
+/** Stops the pipeline and the current source, and clears the stats and HUD. */
+function deactivate(): void {
   scheduler.stop();
   videoCanvas.detach();
   controls.detach();
+  videoListeners?.abort();
+  videoListeners = null;
+  activeSource?.stop();
+  activeSource = null;
   frameStats.reset();
   frameCpuMs.reset();
   hud.clear();
-  showMessage('Loading…', false);
+}
+
+/** Makes `source` the shown source once `start` resolves; any older start is superseded. */
+async function activate(source: FrameSource, start: () => Promise<VideoInfo>): Promise<void> {
+  deactivate();
+  activeSource = source;
+  sourceSelect.value = source.kind;
+  showMessage(source.kind === 'camera' ? 'Starting camera…' : 'Loading…', false);
   try {
-    const info = await load();
+    const info = await start();
+    if (activeSource !== source) return; // switched away while starting
+    if (source.kind === 'file') controls.attach(source.video); // a camera can't seek or pause
     videoCanvas.attach(source.video);
-    controls.attach(source.video);
+    listenToVideo(source.video);
     scheduler.start(source.video);
     stageMessage.hidden = true;
     canvas.hidden = false;
     canvas.title = `${info.name} — ${String(info.widthPx)}×${String(info.heightPx)}`;
   } catch (err) {
-    if (err instanceof LoadSupersededError) return; // a newer clip is loading; it owns the UI now
-    showMessage(err instanceof Error ? err.message : String(err), true);
+    if (err instanceof LoadSupersededError) return; // a newer start owns the UI now
+    if (activeSource === source)
+      showMessage(err instanceof Error ? err.message : String(err), true);
   }
 }
 
+function openClip(load: () => Promise<VideoInfo>): Promise<void> {
+  return activate(fileSource, async () => {
+    loadedClip = null; // the element's previous clip is being replaced
+    const info = await load();
+    loadedClip = info;
+    return info;
+  });
+}
+
+sourceSelect.addEventListener('change', () => {
+  if (sourceSelect.value === 'camera') {
+    void activate(cameraSource, () => cameraSource.start());
+  } else if (loadedClip !== null) {
+    const clip = loadedClip;
+    void activate(fileSource, () => Promise.resolve(clip));
+  } else {
+    deactivate();
+    showMessage(idleMessage, false);
+  }
+});
+
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
-  if (file !== undefined) void openClip(() => source.loadFile(file));
+  if (file !== undefined) void openClip(() => fileSource.loadFile(file));
   fileInput.value = '';
 });
 
@@ -120,7 +201,7 @@ stage.addEventListener('dragleave', (e) => {
 stage.addEventListener('drop', (e) => {
   stage.classList.remove('drag-over');
   const file = e.dataTransfer?.files[0];
-  if (file !== undefined) void openClip(() => source.loadFile(file));
+  if (file !== undefined) void openClip(() => fileSource.loadFile(file));
 });
 
 // Dev only: ?clip=/fixtures-private/name.mp4 loads a clip served by the Vite dev server (same origin).
@@ -128,7 +209,7 @@ if (import.meta.env.DEV) {
   const clipUrl = new URLSearchParams(location.search).get('clip');
   if (clipUrl !== null) {
     const url = new URL(clipUrl, location.origin);
-    if (url.origin === location.origin) void openClip(() => source.loadUrl(url.href));
+    if (url.origin === location.origin) void openClip(() => fileSource.loadUrl(url.href));
     else showMessage('?clip= must be a same-origin path (no external URLs).', true);
   }
 }

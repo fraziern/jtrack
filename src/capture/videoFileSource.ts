@@ -1,17 +1,4 @@
-export interface VideoInfo {
-  name: string;
-  widthPx: number;
-  heightPx: number;
-  durationSec: number;
-}
-
-/** Rejection reason for a load that was replaced by a newer load before it finished. */
-export class LoadSupersededError extends Error {
-  constructor(name: string) {
-    super(`Loading "${name}" was superseded by a newer clip.`);
-    this.name = 'LoadSupersededError';
-  }
-}
+import { LoadSupersededError, type FrameSource, type VideoInfo } from './frameSource';
 
 const mediaErrSrcNotSupported = 4; // MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
 
@@ -21,7 +8,8 @@ const mediaErrSrcNotSupported = 4; // MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
  * Only the most recent load can resolve: starting a new load rejects any pending one
  * with LoadSupersededError.
  */
-export class VideoFileSource {
+export class VideoFileSource implements FrameSource {
+  readonly kind = 'file';
   readonly video: HTMLVideoElement;
   private objectUrl: string | null = null;
   private cancelPendingLoad: (() => void) | null = null;
@@ -44,6 +32,11 @@ export class VideoFileSource {
     this.cancelPendingLoad?.();
     this.revokeObjectUrl();
     return this.load(url, url.split('/').pop() ?? url);
+  }
+
+  stop(): void {
+    this.cancelPendingLoad?.();
+    this.video.pause();
   }
 
   dispose(): void {

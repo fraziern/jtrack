@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LoadSupersededError, VideoFileSource } from './videoFileSource';
+import { LoadSupersededError } from './frameSource';
+import { VideoFileSource } from './videoFileSource';
 
 function makeSource(): { source: VideoFileSource; video: HTMLVideoElement } {
   const video = document.createElement('video');

@@ -9,6 +9,13 @@
   <body>
     <header class="toolbar">
       <h1>Juggle Targets</h1>
+      <label>
+        Source
+        <select id="source-select">
+          <option value="file">Clip</option>
+          <option value="camera">Camera</option>
+        </select>
+      </label>
       <label class="file-button">
         Open clip…
         <input id="file-input" type="file" accept="video/*" hidden />
@@ -20,6 +27,8 @@
         Speed
         <select id="rate-select"></select>
       </label>
+      <label><input id="mirror-toggle" type="checkbox" checked /> Mirror</label>
+      <label><input id="marker-toggle" type="checkbox" checked /> Debug marker</label>
     </header>
     <main id="stage" class="stage">
       <canvas id="video-canvas" hidden></canvas>

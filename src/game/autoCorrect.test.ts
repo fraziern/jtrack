@@ -4,11 +4,13 @@ import {
   AutoCorrector,
   correctionShift,
   isWorthMoving,
+  rebuildRun,
   rescore,
   windowSec,
   type RunPeak,
 } from './autoCorrect';
 import { evaluatePeak, type HitResult } from './hits';
+import { RoundTimeline } from './roundLog';
 import type { TargetPair } from './targets';
 
 const pair: TargetPair = {
@@ -81,6 +83,32 @@ describe('rescore', () => {
     expect(highAfter?.result?.dyPx).toBe(-170);
     const [highUp] = rescore([runPeak(800, 390)], { dxPx: 0, dyPx: -100 });
     expect(highUp?.result).toBeNull();
+  });
+});
+
+describe('rescore with other radii, and rebuildRun', () => {
+  it('keeps each throw’s radius, time and segment, and counts streaks afresh', () => {
+    const small: TargetPair = {
+      left: { ...pair.left, radiusPx: 20 },
+      right: { ...pair.right, radiusPx: 20 },
+    };
+    const peak = peakAt(400, 330);
+    const thrownSmall: RunPeak = {
+      ...runPeak(400, 330, 1),
+      targets: small,
+      result: evaluatePeak(peak, small),
+    };
+    const after = rescore([thrownSmall, { ...runPeak(800, 330, 2), segment: 1 }], {
+      dxPx: 0,
+      dyPx: 30,
+    });
+    expect(after.map((p) => p.result?.radiusPx)).toEqual([20, 50]);
+    const { stats, throws } = rebuildRun(after, new RoundTimeline());
+    expect(stats).toMatchObject({ scored: 2, hits: 2, bestStreak: 2 });
+    expect(throws.map((t) => [t.tSec, t.segment])).toEqual([
+      [1, 0],
+      [2, 1],
+    ]);
   });
 });
 

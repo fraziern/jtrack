@@ -332,6 +332,27 @@ describe('TargetEditor shift-drag', () => {
     expect(plain.shift(1, 1)).toBeNull();
   });
 
+  it('shift() moves the target within a box the frame stops, up to the circle centers', () => {
+    let current: PatternBox = { x1: 100, y1: 0, x2: 500, y2: 400 }; // touching the top
+    const editor = new TargetEditor(
+      () => current,
+      (b) => {
+        current = b;
+      },
+    );
+    editor.setFrame(W, H);
+    editor.setTarget({ xFrac: 0.5, yFrac: 0.25 }); // centers at y = 100
+    expect(editor.shift(0, -60)).toEqual({ dxPx: 0, dyPx: -60 });
+    expect(current.y1).toBe(0);
+    expect(editor.circles?.right.yPx).toBeCloseTo(40);
+    expect(editor.shift(0, -500)?.dyPx).toBeCloseTo(-40); // stops at the frame edge
+    expect(editor.circles?.right.yPx).toBeCloseTo(0);
+    // A center already outside the frame is not pulled back by a shift the other way.
+    editor.setTarget({ xFrac: 0.5, yFrac: -0.25 });
+    expect(editor.shift(0, -10)?.dyPx).toBeCloseTo(0);
+    expect(editor.circles?.right.yPx).toBeCloseTo(-100);
+  });
+
   it('a shift press without movement reports no change', () => {
     const { editor } = make();
     editor.pointerDown(300, 200, 4, true);

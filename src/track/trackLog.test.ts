@@ -111,4 +111,25 @@ describe('TrackLog', () => {
     expect(restart).toMatchObject({ cause: 'detection' });
     expect(Number((restart as Record<string, unknown> | undefined)?.toXPx)).toBeCloseTo(180, 0);
   });
+
+  it('rewrites a peak scored again, dropping the target when it no longer counts', () => {
+    const log = new TrackLog();
+    const peak = {
+      trackId: 3,
+      classId: 1,
+      tSec: 4,
+      detectedSec: 4.1,
+      xPx: 700,
+      yPx: 210,
+      rmsPx: 1,
+      samples: 5,
+    };
+    const record = log.peak(peak, 'hit', { xPx: 690, yPx: 200, radiusPx: 40, distPx: 14 });
+    log.rescorePeak(record, peak, 'low');
+    const [low] = log.toJSON(meta).records;
+    expect(low).toMatchObject({ k: 'p', res: 'low' });
+    for (const key of ['tx', 'ty', 'r', 'd']) expect(low).not.toHaveProperty(key);
+    log.rescorePeak(record, peak, 'miss', { xPx: 600, yPx: 200, radiusPx: 40, distPx: 100 });
+    expect(log.toJSON(meta).records[0]).toMatchObject({ res: 'miss', tx: 600, d: 100 });
+  });
 });

@@ -24,6 +24,7 @@ import { evaluatePeak, type HitResult } from './game/hits';
 import {
   AutoCorrector,
   isWorthMoving,
+  rebuildRun,
   rescore,
   translatePair,
   type RunPeak,
@@ -536,8 +537,11 @@ function glided(pair: TargetPair): TargetPair {
       videoCanvas.draw();
     });
   }
-  const left = (1 - k) ** 3; // the share of the way still to go: fast at first, easing in
-  return translatePair(pair, { dxPx: -left * glide.shift.dxPx, dyPx: -left * glide.shift.dyPx });
+  const remaining = (1 - k) ** 3; // the share of the way still to go: fast at first, easing in
+  return translatePair(pair, {
+    dxPx: -remaining * glide.shift.dxPx,
+    dyPx: -remaining * glide.shift.dyPx,
+  });
 }
 // The outlines fade out while a timed round runs (the fill and center dots stay), and back in after it.
 const ringFadeMs = 800;
@@ -719,7 +723,8 @@ function beginDrill(): void {
   roundPlannedSec = seconds;
   roundDifficulty = difficulty;
   roundTimeline.reset();
-  if (autoCorrectToggle.checked) autoCorrector.arm();
+  // Not if the pattern box was brought up during the countdown: the setup is being changed.
+  if (autoCorrectToggle.checked && !boxToggle.checked) autoCorrector.arm();
   roundStill = activeSource === null ? null : captureStill(activeSource.video);
   if (seconds === 0) {
     untimedRun = true;
@@ -1096,8 +1101,7 @@ function autoCorrectTargets(tSec: number): void {
   const shift = targets.shift(due.shift.dxPx, due.shift.dyPx); // less if the frame stops it
   if (shift === null || (shift.dxPx === 0 && shift.dyPx === 0)) return;
   const after = rescore(due.peaks, shift);
-  stats = emptyStats();
-  roundThrows = [];
+  ({ stats, throws: roundThrows } = rebuildRun(after, roundTimeline));
   after.forEach((p, i) => {
     const before = due.peaks[i]?.result ?? null;
     // The HUD's counts are for this pass of the clip.
@@ -1109,9 +1113,6 @@ function autoCorrectTargets(tSec: number): void {
     if (record !== undefined) {
       trackLog.rescorePeak(record, p.peak, outcomeOf(p.result), loggedTarget(p.result));
     }
-    if (p.result === null) return;
-    stats = addResult(stats, p.result);
-    roundThrows.push({ ...roundThrow(p.result, roundTimeline), tSec: p.tSec, segment: p.segment });
   });
   runLogRecords.clear();
   trackLog.note(

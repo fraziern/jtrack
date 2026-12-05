@@ -7,7 +7,10 @@
  * peaks so far are scored again against the shifted targets.
  */
 import type { Peak } from '../track/peakDetector';
+import { median } from '../util/median';
 import { evaluatePeak, type HitResult } from './hits';
+import { roundThrow, type RoundThrow, type RoundTimeline } from './roundLog';
+import { addResult, emptyStats, type SessionStats } from './stats';
 import type { TargetPair } from './targets';
 
 export const windowSec = 5;
@@ -33,14 +36,6 @@ export interface RunPeak {
   result: HitResult | null;
 }
 
-const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 === 1
-    ? (sorted[mid] ?? 0)
-    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
-};
-
 /**
  * The shift that centers the targets on the throws: each side's median offset from its target,
  * then the average of the two sides, so uneven numbers of throws do not bias it. Only hits and
@@ -50,9 +45,9 @@ export function correctionShift(results: readonly HitResult[]): Shift | null {
   const left = results.filter((r) => r.side === 'left');
   const right = results.filter((r) => r.side === 'right');
   if (results.length < minThrows || left.length === 0 || right.length === 0) return null;
-  const mid = (of: (r: HitResult) => number): number =>
+  const meanOfSideMedians = (of: (r: HitResult) => number): number =>
     (median(left.map(of)) + median(right.map(of))) / 2;
-  return { dxPx: mid((r) => r.dxPx), dyPx: mid((r) => r.dyPx) };
+  return { dxPx: meanOfSideMedians((r) => r.dxPx), dyPx: meanOfSideMedians((r) => r.dyPx) };
 }
 
 export function isWorthMoving(shift: Shift, radiusPx: number): boolean {
@@ -77,6 +72,22 @@ export function rescore(peaks: readonly RunPeak[], shift: Shift): RunPeak[] {
     const targets = translatePair(p.targets, shift);
     return { ...p, targets, result: evaluatePeak(p.peak, targets) };
   });
+}
+
+/** The run's stats and dashboard throws, built afresh from its peaks (after `rescore`). */
+export function rebuildRun(
+  peaks: readonly RunPeak[],
+  timeline: RoundTimeline,
+): { stats: SessionStats; throws: RoundThrow[] } {
+  let stats = emptyStats();
+  const throws: RoundThrow[] = [];
+  for (const { result, tSec, segment } of peaks) {
+    if (result === null) continue;
+    stats = addResult(stats, result);
+    // The time and segment the peak had when it was thrown, not the timeline's now.
+    throws.push({ ...roundThrow(result, timeline), tSec, segment });
+  }
+  return { stats, throws };
 }
 
 /** Collects a run's peaks and says, once, when and how far to move the targets. */

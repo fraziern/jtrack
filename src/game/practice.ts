@@ -7,6 +7,7 @@
  * cluster, and `suggestTarget` places the target there. A countdown then gives the player time to
  * get back into position before scoring starts.
  */
+import { median } from '../util/median';
 import { centerXPx, type PatternBox } from './patternBox';
 
 export const defaultFadeSec = 30;
@@ -67,14 +68,6 @@ export class ApexMarks {
       }));
   }
 }
-
-const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 === 1
-    ? (sorted[mid] ?? 0)
-    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
-};
 
 /** The left and right clusters of throws must be at least this many box widths apart to re-center the box. */
 const minClusterGapFrac = 0.1;

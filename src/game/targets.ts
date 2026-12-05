@@ -204,26 +204,40 @@ export class TargetEditor {
   }
 
   /**
-   * Shifts both circles by (dx, dy) as a Shift-drag does (SPEC 5.9). Returns how far they went,
-   * which is less when the frame stops them, or null if they cannot be moved.
+   * Shifts both circles by (dx, dy) (SPEC 5.9). The box moves with them as in a Shift-drag; where
+   * the frame stops the box vertically (one made from throws often touches the top), the target
+   * moves on within it, so only the circle centers limit the height. Sideways the box is the
+   * limit, since its center line is the targets'. Returns how far the circles went, or null if
+   * they cannot be moved.
    */
   shift(dxPx: number, dyPx: number): { dxPx: number; dyPx: number } | null {
     const box = this.getBox();
     const target = this.target;
     if (this.moveBox === null || box === null || target === null) return null;
+    const fromYPx = targetCircles(box, target).right.yPx;
+    const h = this.frameHeightPx;
+    const toYPx =
+      h > 0 ? clamp(fromYPx + dyPx, Math.min(0, fromYPx), Math.max(h, fromYPx)) : fromYPx + dyPx;
     this.moveBoxClamped(box, target, dxPx, dyPx);
     const after = this.getBox();
-    return after === null ? null : { dxPx: after.x1 - box.x1, dyPx: after.y1 - box.y1 };
+    if (after === null) return null;
+    if (Math.abs(targetCircles(after, target).right.yPx - toYPx) > 1e-6) {
+      this.targetValue = { ...target, yFrac: (toYPx - after.y1) / (after.y2 - after.y1) };
+    }
+    return { dxPx: after.x1 - box.x1, dyPx: toYPx - fromYPx };
   }
 
   private moveBoxClamped(b: PatternBox, target: Target, dxPx: number, dyPx: number): void {
     const { left, right } = targetCircles(b, target);
     const w = this.frameWidthPx;
     const h = this.frameHeightPx;
+    // The limits always allow no movement, even with a circle already outside the frame.
+    const within = (v: number, lo: number, hi: number): number =>
+      clamp(v, Math.min(lo, 0), Math.max(hi, 0));
     const dx =
-      w > 0 ? clamp(dxPx, Math.max(-left.xPx, -b.x1), Math.min(w - right.xPx, w - b.x2)) : dxPx;
+      w > 0 ? within(dxPx, Math.max(-left.xPx, -b.x1), Math.min(w - right.xPx, w - b.x2)) : dxPx;
     const dy =
-      h > 0 ? clamp(dyPx, Math.max(-left.yPx, -b.y1), Math.min(h - left.yPx, h - b.y2)) : dyPx;
+      h > 0 ? within(dyPx, Math.max(-left.yPx, -b.y1), Math.min(h - left.yPx, h - b.y2)) : dyPx;
     this.moveBox?.({ x1: b.x1 + dx, y1: b.y1 + dy, x2: b.x2 + dx, y2: b.y2 + dy });
   }
 

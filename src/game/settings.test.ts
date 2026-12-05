@@ -16,6 +16,7 @@ const full: Settings = {
   scoreMode: 'hits',
   hudVisible: true,
   trailFadeSec: 45,
+  autoCorrect: false,
 };
 
 describe('settings', () => {
@@ -40,6 +41,13 @@ describe('settings', () => {
     expect(got.target).toBeNull();
     expect(got.source).toBe('camera');
     expect(got.presetRadii).toEqual(full.presetRadii);
+  });
+
+  it('has auto-correct on unless it was saved off', () => {
+    expect(parseSettings(JSON.stringify({ version: 1 })).autoCorrect).toBe(true);
+    expect(parseSettings(JSON.stringify({ version: 1, autoCorrect: false })).autoCorrect).toBe(
+      false,
+    );
   });
 
   it('rejects a box with a missing or non-positive frame or a non-finite number', () => {

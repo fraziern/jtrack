@@ -55,6 +55,8 @@ export interface Settings {
   hudVisible: boolean;
   /** How long a practice dot stays, in seconds (SPEC 5.2). */
   trailFadeSec: number;
+  /** The targets are shifted to fit the throws early in each run (SPEC 5.9). */
+  autoCorrect: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -72,6 +74,7 @@ export const defaultSettings: Settings = {
   scoreMode: 'points',
   hudVisible: false,
   trailFadeSec: defaultFadeSec,
+  autoCorrect: true,
 };
 
 export function serializeSettings(settings: Settings): string {
@@ -134,5 +137,6 @@ export function parseSettings(text: string | null): Settings {
     scoreMode: isScoreMode(raw.scoreMode) ? raw.scoreMode : defaultSettings.scoreMode,
     hudVisible: raw.hudVisible === true,
     trailFadeSec: finite(raw.trailFadeSec) ? clampFadeSec(raw.trailFadeSec) : defaultFadeSec,
+    autoCorrect: raw.autoCorrect !== false,
   };
 }

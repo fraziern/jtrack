@@ -323,6 +323,15 @@ describe('TargetEditor shift-drag', () => {
     expect(plain.dragging).toBe(false);
   });
 
+  it('shift() moves both circles and says how far they went when the frame stops them', () => {
+    const { editor, box: boxNow } = make();
+    expect(editor.shift(30, 20)).toEqual({ dxPx: 30, dyPx: 20 });
+    expect(boxNow()).toEqual({ x1: 130, y1: 70, x2: 530, y2: 470 });
+    expect(editor.shift(5000, 0)).toEqual({ dxPx: W - 530, dyPx: 0 });
+    const plain = new TargetEditor(() => box);
+    expect(plain.shift(1, 1)).toBeNull();
+  });
+
   it('a shift press without movement reports no change', () => {
     const { editor } = make();
     editor.pointerDown(300, 200, 4, true);

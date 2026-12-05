@@ -16,11 +16,19 @@ import { settingsVersion, type Settings, type SourceKind } from './game/settings
 import { loadSettings, saveSettings } from './ui/settingsStore';
 import { PatternBoxInput } from './ui/patternBoxInput';
 import { drawPatternBox } from './ui/patternBoxOverlay';
-import { TargetEditor, maxRadiusFrac, minRadiusFrac } from './game/targets';
+import { TargetEditor, maxRadiusFrac, minRadiusFrac, type TargetPair } from './game/targets';
 import { TargetInput } from './ui/targetInput';
 import { drawTargets } from './ui/targetOverlay';
 import { PeakDetector, peakOptionsForFrame } from './track/peakDetector';
-import { evaluatePeak } from './game/hits';
+import { evaluatePeak, type HitResult } from './game/hits';
+import {
+  AutoCorrector,
+  isWorthMoving,
+  rescore,
+  translatePair,
+  type RunPeak,
+  type Shift,
+} from './game/autoCorrect';
 import { FeedbackLog } from './game/feedback';
 import {
   ApexMarks,
@@ -60,7 +68,7 @@ import {
 } from './game/stats';
 import { formatRows, scoreboardText, screenSide, statsRows } from './ui/statsPanel';
 import { downloadTextFile } from './ui/downloadFile';
-import { TrackLog } from './track/trackLog';
+import { TrackLog, type LogRecord } from './track/trackLog';
 import { LiveErrorMeter } from './track/liveError';
 import {
   TrackManager,
@@ -164,6 +172,10 @@ let stats = emptyStats();
 /** The scored throws behind `stats`, for the round dashboard (SPEC 5.8); cleared with them. */
 let roundThrows: RoundThrow[] = [];
 const roundTimeline = new RoundTimeline();
+/** Shifts the targets to fit the throws early in a run (SPEC 5.9). */
+const autoCorrector = new AutoCorrector();
+/** The track log's record of each of the run's peaks, to rewrite when they are scored again. */
+const runLogRecords = new Map<RunPeak['peak'], LogRecord>();
 const statsPanel = byId('stats-panel', HTMLElement);
 const statsText = byId('stats-text', HTMLPreElement);
 const scoreValue = byId('score-value', HTMLElement);
@@ -209,6 +221,8 @@ function renderStats(): void {
 function resetStats(): void {
   stats = emptyStats();
   roundThrows = [];
+  autoCorrector.clear();
+  runLogRecords.clear();
   renderStats();
 }
 byId('stats-reset', HTMLButtonElement).addEventListener('click', resetStats);
@@ -384,6 +398,7 @@ function updateEditing(): void {
   if (targetsOn) targetInput.setEnabled(true);
 }
 boxToggle.addEventListener('change', () => {
+  if (boxToggle.checked) autoCorrector.disarm(); // the setup is being changed by hand
   updateEditing();
   persistSoon();
 });
@@ -426,6 +441,7 @@ function currentSettings(): Settings {
     difficulty,
     presetRadii: { ...presetRadii },
     trailFadeSec,
+    autoCorrect: autoCorrectToggle.checked,
   };
 }
 /** Saves the setup shortly after the last change: a drag changes it every pointer move. */
@@ -474,12 +490,20 @@ radiusSlider.addEventListener('input', () => {
   videoCanvas.draw();
   persistSoon();
 });
+const autoCorrectToggle = byId('auto-correct-toggle', HTMLInputElement);
+autoCorrectToggle.checked = saved.autoCorrect;
+autoCorrectToggle.addEventListener('change', () => {
+  if (!autoCorrectToggle.checked) autoCorrector.disarm(); // back on takes effect next run
+  persistSoon();
+});
 byId('targets-reset-button', HTMLButtonElement).addEventListener('click', () => {
+  autoCorrector.disarm();
   targets.reset();
   videoCanvas.draw();
   persistSoon();
 });
 byId('box-clear-button', HTMLButtonElement).addEventListener('click', () => {
+  autoCorrector.disarm();
   patternBox.clear();
   videoCanvas.draw();
   persistSoon();
@@ -491,9 +515,30 @@ videoCanvas.addOverlay((ctx, view) => {
   targets.setFrame(view.widthPx, view.heightPx);
   const pair = targets.circles;
   if (targetsToggle.checked && pair !== null) {
-    drawTargets(ctx, view, pair, !boxToggle.checked, ringAlphaNow());
+    drawTargets(ctx, view, glided(pair), !boxToggle.checked, ringAlphaNow());
   }
 });
+// After an auto-correction (SPEC 5.9) the circles are drawn gliding from where they were.
+const glideMs = 500;
+let glide: { shift: Shift; startMs: number } | null = null;
+let glideRedrawPending = false;
+function glided(pair: TargetPair): TargetPair {
+  if (glide === null) return pair;
+  const k = (performance.now() - glide.startMs) / glideMs;
+  if (k >= 1 || targets.dragging) {
+    glide = null;
+    return pair;
+  }
+  if (!glideRedrawPending) {
+    glideRedrawPending = true;
+    requestAnimationFrame(() => {
+      glideRedrawPending = false;
+      videoCanvas.draw();
+    });
+  }
+  const left = (1 - k) ** 3; // the share of the way still to go: fast at first, easing in
+  return translatePair(pair, { dxPx: -left * glide.shift.dxPx, dyPx: -left * glide.shift.dyPx });
+}
 // The outlines fade out while a timed round runs (the fill and center dots stay), and back in after it.
 const ringFadeMs = 800;
 let ringFrom = 1;
@@ -591,6 +636,9 @@ function cancelDrill(): void {
   drillTimerId = null;
   drillOver = false;
   untimedRun = false;
+  autoCorrector.disarm();
+  runLogRecords.clear();
+  glide = null;
   timerEl.hidden = true;
   timerEl.classList.remove('low');
   drillSummaryEl.hidden = true;
@@ -671,6 +719,7 @@ function beginDrill(): void {
   roundPlannedSec = seconds;
   roundDifficulty = difficulty;
   roundTimeline.reset();
+  if (autoCorrectToggle.checked) autoCorrector.arm();
   roundStill = activeSource === null ? null : captureStill(activeSource.video);
   if (seconds === 0) {
     untimedRun = true;
@@ -994,6 +1043,7 @@ scheduler.onFrame((frame) => {
   tracker.advance(frame.mediaTimeSec);
   trackLog.frame(frame.mediaTimeSec, tracker.tracks);
   const scored = scorePeaks(frame.mediaTimeSec);
+  autoCorrectTargets(frame.mediaTimeSec);
   if (roiEnabled && activeSource !== null && !roiClient.busy) {
     const regions = tracker.roiRequests();
     if (regions.length > 0) void roiClient.search(activeSource.video, frame.mediaTimeSec, regions);
@@ -1019,6 +1069,60 @@ scheduler.onFrame((frame) => {
   updateHud(frame.mediaTimeSec, frame.frameIndex);
   frameCpuMs.add(performance.now() - startMs); // shown on the next HUD update
 });
+
+const outcomeOf = (result: HitResult | null): 'hit' | 'miss' | 'low' =>
+  result === null ? 'low' : result.hit ? 'hit' : 'miss';
+const loggedTarget = (result: HitResult | null) =>
+  result === null
+    ? undefined
+    : {
+        xPx: result.peak.xPx - result.dxPx,
+        yPx: result.peak.yPx - result.dyPx,
+        radiusPx: result.radiusPx,
+        distPx: result.distPx,
+      };
+
+/**
+ * Once per run, when due, shifts the targets to fit the throws so far and scores the run's peaks
+ * again against them (SPEC 5.9).
+ */
+function autoCorrectTargets(tSec: number): void {
+  if (practiceToggle.checked || !targetsToggle.checked || boxToggle.checked) return;
+  if (targets.dragging) return; // not from under the pointer
+  const due = autoCorrector.take(roundTimeline.elapsedSec);
+  if (due === null) return;
+  const radiusPx = targets.circles?.right.radiusPx;
+  if (radiusPx === undefined || !isWorthMoving(due.shift, radiusPx)) return;
+  const shift = targets.shift(due.shift.dxPx, due.shift.dyPx); // less if the frame stops it
+  if (shift === null || (shift.dxPx === 0 && shift.dyPx === 0)) return;
+  const after = rescore(due.peaks, shift);
+  stats = emptyStats();
+  roundThrows = [];
+  after.forEach((p, i) => {
+    const before = due.peaks[i]?.result ?? null;
+    // The HUD's counts are for this pass of the clip.
+    if (p.segment === roundTimeline.segment) {
+      peakCounts[outcomeOf(before)]--;
+      peakCounts[outcomeOf(p.result)]++;
+    }
+    const record = runLogRecords.get(p.peak);
+    if (record !== undefined) {
+      trackLog.rescorePeak(record, p.peak, outcomeOf(p.result), loggedTarget(p.result));
+    }
+    if (p.result === null) return;
+    stats = addResult(stats, p.result);
+    roundThrows.push({ ...roundThrow(p.result, roundTimeline), tSec: p.tSec, segment: p.segment });
+  });
+  runLogRecords.clear();
+  trackLog.note(
+    tSec,
+    `targets auto-corrected by ${shift.dxPx.toFixed(0)}, ${shift.dyPx.toFixed(0)} px`,
+  );
+  glide = { shift, startMs: performance.now() };
+  renderStats();
+  persistSoon();
+  toast.show('Targets adjusted');
+}
 
 /**
  * Finds this frame's peaks and scores them against the targets, adding feedback (and a tone for a
@@ -1050,18 +1154,14 @@ function scorePeaks(tSec: number): { tSec: number }[] {
       continue;
     }
     const result = evaluatePeak(peak, pair);
-    if (result === null) {
-      peakCounts.low++; // a low pass
-      trackLog.peak(peak, 'low');
-      continue;
+    peakCounts[outcomeOf(result)]++;
+    const record = trackLog.peak(peak, outcomeOf(result), loggedTarget(result));
+    if (autoCorrector.active) {
+      const at = { tSec: roundTimeline.timeOf(peak.tSec), segment: roundTimeline.segment };
+      autoCorrector.add({ peak, targets: pair, result, ...at });
+      runLogRecords.set(peak, record);
     }
-    peakCounts[result.hit ? 'hit' : 'miss']++;
-    trackLog.peak(peak, result.hit ? 'hit' : 'miss', {
-      xPx: peak.xPx - result.dxPx,
-      yPx: peak.yPx - result.dyPx,
-      radiusPx: result.radiusPx,
-      distPx: result.distPx,
-    });
+    if (result === null) continue; // a low pass
     feedback.add(result);
     stats = addResult(stats, result);
     roundThrows.push(roundThrow(result, roundTimeline));

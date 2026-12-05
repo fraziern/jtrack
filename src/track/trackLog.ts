@@ -164,8 +164,29 @@ export class TrackLog {
     peak: Peak,
     outcome: PeakOutcome,
     target?: { xPx: number; yPx: number; radiusPx: number; distPx: number },
+  ): LogRecord {
+    const record = this.peakRecord(peak, outcome, target);
+    this.add(record);
+    return record;
+  }
+
+  /** Rewrites a logged peak that was scored again (SPEC 5.9). */
+  rescorePeak(
+    record: LogRecord,
+    peak: Peak,
+    outcome: PeakOutcome,
+    target?: { xPx: number; yPx: number; radiusPx: number; distPx: number },
   ): void {
-    this.add({
+    for (const key of ['tx', 'ty', 'r', 'd']) Reflect.deleteProperty(record, key);
+    Object.assign(record, this.peakRecord(peak, outcome, target));
+  }
+
+  private peakRecord(
+    peak: Peak,
+    outcome: PeakOutcome,
+    target?: { xPx: number; yPx: number; radiusPx: number; distPx: number },
+  ): LogRecord {
+    return {
       k: 'p',
       t: round(peak.tSec, 3),
       det: round(peak.detectedSec, 3),
@@ -183,7 +204,7 @@ export class TrackLog {
             r: round(target.radiusPx, 1),
             d: round(target.distPx, 1),
           }),
-    });
+    };
   }
 
   note(tSec: number, what: string): void {

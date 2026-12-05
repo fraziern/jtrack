@@ -200,8 +200,24 @@ export class TargetEditor {
 
   /** Moves the box the drag started with by (dx, dy), keeping it and both circle centers in the frame. */
   private shiftBy(drag: Extract<Drag, { mode: 'shift' }>, dxPx: number, dyPx: number): void {
-    const { left, right } = targetCircles(drag.startBox, drag.start);
-    const b = drag.startBox;
+    this.moveBoxClamped(drag.startBox, drag.start, dxPx, dyPx);
+  }
+
+  /**
+   * Shifts both circles by (dx, dy) as a Shift-drag does (SPEC 5.9). Returns how far they went,
+   * which is less when the frame stops them, or null if they cannot be moved.
+   */
+  shift(dxPx: number, dyPx: number): { dxPx: number; dyPx: number } | null {
+    const box = this.getBox();
+    const target = this.target;
+    if (this.moveBox === null || box === null || target === null) return null;
+    this.moveBoxClamped(box, target, dxPx, dyPx);
+    const after = this.getBox();
+    return after === null ? null : { dxPx: after.x1 - box.x1, dyPx: after.y1 - box.y1 };
+  }
+
+  private moveBoxClamped(b: PatternBox, target: Target, dxPx: number, dyPx: number): void {
+    const { left, right } = targetCircles(b, target);
     const w = this.frameWidthPx;
     const h = this.frameHeightPx;
     const dx =

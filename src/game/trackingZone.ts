@@ -1,0 +1,73 @@
+/**
+ * The tracking zone (experiment): the pattern box grown by margins. Detections and color-search
+ * blobs outside it are kept from the tracker, so lamps and other lit things far from the pattern
+ * cannot start or pull a track. Pure; unmirrored video pixels.
+ */
+import type { PatternBox } from './patternBox';
+
+export interface ZoneMargins {
+  /** Added left and right, in box widths. */
+  side: number;
+  /** Added above, in box heights. */
+  top: number;
+  /** Added below, in box heights: hands and catches are often under the box. */
+  bottom: number;
+}
+
+/**
+ * On the clips with dumped detections (boxes sized from their throws, `autoBox`), labeled balls got
+ * at most 0.40 widths beyond the sides, 0.39 heights above and 1.18 heights below.
+ */
+export const defaultZoneMargins: ZoneMargins = { side: 0.5, top: 0.75, bottom: 1.5 };
+
+/** The zone around `box`. It may reach past the frame, which does no harm. */
+export function trackingZone(
+  box: PatternBox,
+  margins: ZoneMargins = defaultZoneMargins,
+): PatternBox {
+  const widthPx = box.x2 - box.x1;
+  const heightPx = box.y2 - box.y1;
+  return {
+    x1: box.x1 - margins.side * widthPx,
+    x2: box.x2 + margins.side * widthPx,
+    y1: box.y1 - margins.top * heightPx,
+    y2: box.y2 + margins.bottom * heightPx,
+  };
+}
+
+export function inZone(zone: PatternBox, xPx: number, yPx: number): boolean {
+  return xPx >= zone.x1 && xPx <= zone.x2 && yPx >= zone.y1 && yPx <= zone.y2;
+}
+
+/** The items whose box center is in the zone; all of them when there is no zone. */
+export function detectionsInZone<T extends { box: PatternBox }>(
+  zone: PatternBox | null,
+  detections: readonly T[],
+): readonly T[] {
+  if (zone === null) return detections;
+  return detections.filter((d) =>
+    inZone(zone, (d.box.x1 + d.box.x2) / 2, (d.box.y1 + d.box.y2) / 2),
+  );
+}
+
+/**
+ * Reads the dev parameter `?zone=`: "off" (null), or JSON overriding some margins. Anything
+ * missing or not a number of 0 or more keeps its default.
+ */
+export function parseZoneParam(value: string | null): ZoneMargins | null {
+  if (value === 'off') return null;
+  const margins = { ...defaultZoneMargins };
+  if (value === null || value === '') return margins;
+  let given: unknown;
+  try {
+    given = JSON.parse(value);
+  } catch {
+    return margins;
+  }
+  if (typeof given !== 'object' || given === null) return margins;
+  for (const key of ['side', 'top', 'bottom'] as const) {
+    const v = (given as Partial<Record<string, unknown>>)[key];
+    if (typeof v === 'number' && v >= 0) margins[key] = v;
+  }
+  return margins;
+}

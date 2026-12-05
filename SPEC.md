@@ -84,6 +84,11 @@ Compared against a research report on real-time ball tracking (TrackNet v1–v4,
 - **Track-following detector crop** for far clips (D13): only if far-clip recall or center error proves the limit (see 4.3's crop experiment).
 - **Peaks (3.1)**: fit the apex from a least-squares parabola over the measurements near it, with g fixed to the learned `gravityPxPerS2` (reuse `fitGravity`'s least squares), not from the live filter's velocity sign change.
 
+### 5.2b Tracking zone (experiment, branch `experiment/tracking-zone`, 2026-12-05)
+To cut false tracks from lamps and other lit things, detector boxes and color-search blobs whose center is outside the pattern box grown by 0.5 box widths at each side, 0.75 box heights above and 1.5 below are kept from the tracker (`src/game/trackingZone.ts`). Off without a box and in practice (the juggler may be somewhere new). The detector still sees the whole frame, and the track log keeps every box and blob. Dev: `?zone=off`, or `?zone={"side":0.3,"top":0.5,"bottom":1}`. The tracker HUD draws the zone (dashed amber) and counts what it dropped.
+
+**Offline replay** (dumped detections, every 2nd frame, 1 frame late, no color-search blobs; box = `autoBox` of the same clip's throws, so kinder than a hand-set or stale box), zone off / on: peaks unchanged on all five clips with balls (A1 99, A2 76, B1 121, G1 94, G3 123); G1 (far) IDs 5 / 3 and births 8 / 5; G3 IDs 6 / 6 and births 26 / 16; A1, A2, B1 unchanged. It dropped 1 box on A1, 65 of 3052 on G1 and 133 of 3704 on G3, many at fixed spots well to the side of the pattern that recur through the whole clip. H1 (no balls) has no boxes in its dump, so it shows nothing. *Pending:* a live check.
+
 ### 5.3 Performance budget
 - Target ≥ 50 fps processing on the baseline PC (D6); never block the main thread on inference.
 - Measure and display: capture fps, tracker ms/frame, detector ms/inference, detector backend, detector cadence.

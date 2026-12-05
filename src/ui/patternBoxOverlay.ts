@@ -2,6 +2,20 @@ import type { PatternBox } from '../game/patternBox';
 import { centerXPx } from '../game/patternBox';
 import type { OverlayView } from './videoCanvas';
 
+/** The tracking zone around the box (experiment), drawn with the tracker aids. */
+export function drawTrackingZone(
+  ctx: CanvasRenderingContext2D,
+  view: OverlayView,
+  zone: PatternBox,
+): void {
+  const lineWidth = Math.max(2, view.heightPx / 360);
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = '#fb4';
+  ctx.setLineDash([lineWidth * 6, lineWidth * 4]);
+  ctx.strokeRect(zone.x1, zone.y1, zone.x2 - zone.x1, zone.y2 - zone.y1);
+  ctx.setLineDash([]);
+}
+
 /**
  * Draws the pattern box: an outline, eight grab handles and the dashed center line the targets
  * will be mirrored about (SPEC 3.3). A VideoCanvas overlay in unmirrored video pixels, so it

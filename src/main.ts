@@ -11,11 +11,12 @@ import { drawDetections } from './ui/detectionOverlay';
 import { drawTracks } from './ui/trackOverlay';
 import { drawFeedbackTrails } from './ui/feedbackTrail';
 import { trailStyleLabels, trailStyles, type TrailStyle } from './game/trailShape';
-import { PatternBoxEditor } from './game/patternBox';
+import { PatternBoxEditor, type PatternBox } from './game/patternBox';
 import { settingsVersion, type Settings, type SourceKind } from './game/settings';
 import { loadSettings, saveSettings } from './ui/settingsStore';
 import { PatternBoxInput } from './ui/patternBoxInput';
-import { drawPatternBox } from './ui/patternBoxOverlay';
+import { drawPatternBox, drawTrackingZone } from './ui/patternBoxOverlay';
+import { detectionsInZone, inZone, parseZoneParam, trackingZone } from './game/trackingZone';
 import { TargetEditor, maxRadiusFrac, minRadiusFrac, type TargetPair } from './game/targets';
 import { TargetInput } from './ui/targetInput';
 import { drawTargets } from './ui/targetOverlay';
@@ -260,6 +261,12 @@ const devTrackerOptions: TrackManagerOptions = import.meta.env.DEV
   : {};
 /** Dev only: `?noroi` switches the color search off, to compare the ring error without it. */
 const roiEnabled = !(import.meta.env.DEV && new URLSearchParams(location.search).has('noroi'));
+/** Dev only: `?zone=off` or `?zone={"side":0.3}` switches off or resizes the tracking zone. */
+const zoneMargins = parseZoneParam(
+  import.meta.env.DEV ? new URLSearchParams(location.search).get('zone') : null,
+);
+/** Detector boxes and color blobs kept from the tracker for being outside the zone (HUD `zone`). */
+const zoneDropped = { boxes: 0, blobs: 0 };
 /** How far the rings drawn were from the detector's balls, a few frames later (SPEC 2.5). */
 let ringError = new LiveErrorMeter(50);
 /** Main-thread ms per frame spent on tracking: advance, the ROI step and the detector results. */
@@ -327,6 +334,13 @@ function logName(): string {
 byId('save-log-button', HTMLButtonElement).addEventListener('click', () => {
   const heightPx = trackerHeightPx;
   trackLog.note(lastFrameSec, 'saved'); // marks the moment you pressed the button
+  const zone = currentZone();
+  trackLog.note(
+    lastFrameSec,
+    zone === null
+      ? 'tracking zone off'
+      : `tracking zone x ${zone.x1.toFixed(0)} to ${zone.x2.toFixed(0)}, y ${zone.y1.toFixed(0)} to ${zone.y2.toFixed(0)}`,
+  );
   const log = trackLog.toJSON({
     clip: logName(),
     widthPx: activeSource?.video.videoWidth ?? 0,
@@ -375,6 +389,21 @@ const targets = new TargetEditor(
     patternBox.setBox(box); // a shift-drag moves both targets by moving the box they hang on
   },
 );
+/**
+ * Where the tracker listens (experiment): around the pattern box. Null (everywhere) without a box,
+ * and in practice, where the juggler may be somewhere new and the throws define the next box.
+ */
+function currentZone(): PatternBox | null {
+  const box = patternBox.box;
+  if (zoneMargins === null || box === null || practiceToggle.checked) return null;
+  return trackingZone(box, zoneMargins);
+}
+function zoneHudText(): string {
+  if (zoneMargins === null) return 'off';
+  if (patternBox.box === null) return 'off (no pattern box)';
+  if (practiceToggle.checked) return 'off (practice)';
+  return `on, ${String(zoneDropped.boxes)} boxes and ${String(zoneDropped.blobs)} blobs dropped`;
+}
 const targetsToggle = byId('targets-toggle', HTMLInputElement);
 const radiusSlider = byId('radius-slider', HTMLInputElement);
 const targetInput = new TargetInput(canvas, targets, () => videoCanvas.mirrored);
@@ -512,6 +541,8 @@ videoCanvas.addOverlay((ctx, view) => {
   patternBox.setFrame(view.widthPx, view.heightPx);
   const box = patternBox.displayBox;
   if (boxToggle.checked && box !== null) drawPatternBox(ctx, view, box, true);
+  const zone = currentZone();
+  if (showTrackerAids() && zone !== null) drawTrackingZone(ctx, view, zone);
   targets.setFrame(view.widthPx, view.heightPx);
   const pair = targets.circles;
   if (targetsToggle.checked && pair !== null) {
@@ -957,7 +988,9 @@ detection.onResult = () => {
   const tSec = detection.latestMediaTimeSec;
   if (tSec !== null) {
     const startMs = performance.now();
-    tracker.ingest(tSec, detection.ballDetections);
+    const balls = detectionsInZone(currentZone(), detection.ballDetections);
+    zoneDropped.boxes += detection.ballDetections.length - balls.length;
+    tracker.ingest(tSec, balls);
     trackLog.detections(
       lastFrameSec,
       tSec,
@@ -972,7 +1005,7 @@ detection.onResult = () => {
     );
     ringError.compare(
       tSec,
-      detection.ballDetections.map((d) => ({
+      balls.map((d) => ({
         xPx: (d.box.x1 + d.box.x2) / 2,
         yPx: (d.box.y1 + d.box.y2) / 2,
       })),
@@ -984,9 +1017,12 @@ detection.onResult = () => {
 };
 roiClient.onResult = (tSec, results, workerMs) => {
   const startMs = performance.now();
+  const zone = currentZone();
   for (const r of results) {
     trackLog.blob(lastFrameSec, tSec, r.id, r.blob);
-    if (r.blob !== null) tracker.applyBlob(r.id, r.blob.xPx, r.blob.yPx, tSec);
+    if (r.blob === null) continue;
+    if (zone !== null && !inZone(zone, r.blob.xPx, r.blob.yPx)) zoneDropped.blobs++;
+    else tracker.applyBlob(r.id, r.blob.xPx, r.blob.yPx, tSec);
   }
   if (results.length > 0) {
     roiHitRate.add(results.filter((r) => r.blob !== null).length / results.length);
@@ -1019,6 +1055,7 @@ scheduler.onFrame((frame) => {
     practiceMarks.clear();
     lastResultText = '–';
     resetPeakCounts(); // the HUD counts are for this pass of the clip
+    zoneDropped.boxes = zoneDropped.blobs = 0;
     // A clip's seek or loop starts a new pass; a camera has no such thing, so its session goes on.
     // (not mid-round: a clip shorter than the round loops, and the round counts all of it)
     const inRound = drillClock.running || untimedRun || drillEndTimer !== null;
@@ -1204,6 +1241,7 @@ function updateHud(mediaTimeSec: number, frameIndex: number | null): void {
       ? `${tracker.gravityPxPerS2.toFixed(0)} px/s² (${(tracker.gravityPxPerS2 / trackerHeightPx).toFixed(2)} H/s², ${String(tracker.gravityFitCount)} fits)`
       : '–',
   );
+  hud.set('zone', zoneHudText());
   hud.set('last peak (screen side)', lastResultText);
   hud.set(
     'peaks',

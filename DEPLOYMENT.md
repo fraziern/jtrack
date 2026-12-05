@@ -1,4 +1,4 @@
-# Deploying Juggle Targets
+# Deploying JTrack
 
 The app is a **static site**: a Vite build of HTML, JS and CSS plus the ONNX model files. There is no server-side code, and no video or frames are ever uploaded. Any static host that serves HTTPS works, such as GitHub Pages, Netlify, Cloudflare Pages, or nginx.
 
@@ -6,7 +6,7 @@ The app is a **static site**: a Vite build of HTML, JS and CSS plus the ONNX mod
 
 ## 1. Build
 
-On a machine set up as described in [README.md](README.md#setup):
+On a machine set up as described in [docs/development.md](docs/development.md#setup):
 
 ```bash
 npm ci
@@ -42,7 +42,7 @@ Upload the contents of `dist/` to the web root, or to a subpath (see _Base path_
 
 ### Base path
 
-The build assumes the site is served from `/`. To serve from a subpath (e.g. `https://user.github.io/juggle-targets/`), build with `npm run build -- --base=/juggle-targets/` (keeps the type-check). Code must build asset URLs, including the models, from `import.meta.env.BASE_URL`, not `/`.
+The build assumes the site is served from `/`. To serve from a subpath (e.g. `https://user.github.io/jtrack/`), build with `npm run build -- --base=/jtrack/` (keeps the type-check). Code must build asset URLs, including the models, from `import.meta.env.BASE_URL`, not `/`.
 
 ### Offline use (service worker, SPEC 5.7)
 

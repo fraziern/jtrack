@@ -1,6 +1,6 @@
 {
-  "name": "Juggle Targets",
-  "short_name": "Juggle Targets",
+  "name": "JTrack",
+  "short_name": "JTrack",
   "description": "Track LED juggling balls from your camera and score throw peaks against targets. Runs on your device.",
   "start_url": ".",
   "scope": ".",

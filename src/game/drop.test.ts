@@ -9,6 +9,12 @@ describe('dropPeriods', () => {
     ]);
   });
 
+  it('counts a gap of exactly the drop length', () => {
+    expect(dropPeriods([1, 1 + dropSec], 1 + dropSec)).toEqual([
+      { fromSec: 1, toSec: 1 + dropSec },
+    ]);
+  });
+
   it('leaves out the wait before the first throw, and has none without throws', () => {
     expect(dropPeriods([10, 10.5], 11)).toEqual([]);
     expect(dropPeriods([], 30)).toEqual([]);

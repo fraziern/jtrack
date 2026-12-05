@@ -77,6 +77,10 @@ describe('tempoOf', () => {
     expect(tempoOf(slow).averageBpm).toBeCloseTo(40);
   });
 
+  it('treats a gap of exactly the drop length as a drop', () => {
+    expect(tempoOf([at(0), at(2)]).averageBpm).toBeNull();
+  });
+
   it('counts balls thrown together as one beat', () => {
     const pairs = steady(0, 10).flatMap((t) => [t, { ...t, tSec: t.tSec + 0.01 }]);
     const t = tempoOf(pairs);

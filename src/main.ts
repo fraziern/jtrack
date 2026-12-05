@@ -172,7 +172,7 @@ let stats = emptyStats();
 /** The scored throws behind `stats`, for the round dashboard (SPEC 5.8); cleared with them. */
 let roundThrows: RoundThrow[] = [];
 const roundTimeline = new RoundTimeline();
-/** Shifts the targets to fit the throws early in a run (SPEC 5.9). */
+/** Shifts the targets to fit the throws early in a run and after a drop (SPEC 5.9). */
 const autoCorrector = new AutoCorrector();
 /** The track log's record of each of the run's peaks, to rewrite when they are scored again. */
 const runLogRecords = new Map<RunPeak['peak'], LogRecord>();

@@ -1,5 +1,5 @@
 /**
- * Auto-correcting the targets early in a round (SPEC 5.9). Pure: no DOM, no clock; times are
+ * Auto-correcting the targets early in a round and after a drop (SPEC 5.9). Pure: no DOM, no clock; times are
  * seconds of footage on the round timeline, positions unmirrored video pixels.
  *
  * `windowSec` after the first scored throw of a run (or as soon after as there are enough throws),
@@ -16,6 +16,8 @@ import { addResult, emptyStats, type SessionStats } from './stats';
 import type { TargetPair } from './targets';
 
 export const windowSec = 5;
+/** A peak is found a little after its apex: a quiet stretch is only a drop this much later. */
+export const peakLagSec = 0.4;
 /** Fewest scored throws a correction is made from, at least one of them on each side. */
 export const minThrows = 4;
 /** A shift smaller than this many target radii is not worth moving for. */
@@ -108,6 +110,8 @@ export class AutoCorrector {
   private from = 0;
   /** The last scored throw since the run began or the last drop; null if none. */
   private lastThrowSec: number | null = null;
+  /** A drop turned correcting back on and `checkDrop` has not said so yet. */
+  private unsaid = false;
 
   /** A run begins. */
   arm(): void {
@@ -127,6 +131,7 @@ export class AutoCorrector {
     this.peaks = [];
     this.from = 0;
     this.lastThrowSec = null;
+    this.unsaid = false;
   }
 
   /** On for this run, whether measuring or waiting for a drop: its peaks are to be `add`ed. */
@@ -136,21 +141,32 @@ export class AutoCorrector {
 
   add(peak: RunPeak): void {
     if (!this.on) return;
+    if (peak.result !== null) {
+      // The apexes decide: this throw may come after a drop that the clock has not shown yet.
+      if (this.lastThrowSec !== null && peak.tSec - this.lastThrowSec >= dropSec) this.startOver();
+      this.lastThrowSec = peak.tSec;
+    }
     this.peaks.push(peak);
-    if (peak.result !== null) this.lastThrowSec = peak.tSec;
   }
 
   /**
-   * At round time `nowSec`, notices a drop: the measurement starts over with the next throw. True
-   * if that turned correcting back on (a correction had been taken), which is worth saying.
+   * At round time `nowSec`, notices a drop: the measurement starts over with the next throw. True,
+   * once, if a drop turned correcting back on (a correction had been taken): worth saying.
    */
   checkDrop(nowSec: number): boolean {
-    if (this.lastThrowSec === null || nowSec - this.lastThrowSec < dropSec) return false;
-    const wasTaken = !this.measuring;
+    if (this.lastThrowSec !== null && nowSec - this.lastThrowSec >= dropSec + peakLagSec) {
+      this.startOver();
+      this.lastThrowSec = null;
+    }
+    const say = this.unsaid;
+    this.unsaid = false;
+    return say;
+  }
+
+  private startOver(): void {
+    if (!this.measuring) this.unsaid = true;
     this.measuring = true;
     this.from = this.peaks.length;
-    this.lastThrowSec = null;
-    return wasTaken;
   }
 
   /**

@@ -23,6 +23,14 @@ describe('offsetPoints', () => {
   });
 });
 
+describe('offsetPoints and drops', () => {
+  it('breaks a line across a drop, but not at a gap of that length on one side only', () => {
+    const own = [at(1), at(4), at(7)];
+    const points = offsetPoints(own, (t) => t.upRadii, [{ fromSec: 4.5, toSec: 6.8 }]);
+    expect(points.map((p) => p.run)).toEqual([0, 0, 1]);
+  });
+});
+
 describe('changeText', () => {
   it('is a signed whole change, empty without both numbers', () => {
     expect(changeText(0.61, 0.44, 100, ' pts')).toBe('+17 pts');

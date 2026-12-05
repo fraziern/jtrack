@@ -3,6 +3,7 @@
  * come from `game/stats.ts`; here are the spread, the change over the round and against earlier
  * rounds, and the tempo.
  */
+import { dropSec } from './drop';
 import type { RoundRecord } from './history';
 import type { Side } from './hits';
 import type { RoundThrow } from './roundLog';
@@ -77,7 +78,7 @@ export function firstAndLastThird(
   };
 }
 
-/** A gap longer than this many median gaps is a pause, a drop or a missed peak: not a beat. */
+/** A gap longer than this many median gaps is a pause or a missed peak: not a beat. Nor is a drop. */
 export const pauseGapFactor = 1.75;
 /** Peaks closer together than this are one beat (two balls thrown together). */
 export const sameBeatSec = 0.1;
@@ -113,7 +114,9 @@ export function tempoOf(throws: readonly RoundThrow[]): Tempo {
     if (a === undefined || b === undefined) continue;
     gaps.push(a.segment === b.segment ? { fromSec: a.tSec, toSec: b.tSec } : null);
   }
-  const lengths = gaps.flatMap((g) => (g === null ? [] : [g.toSec - g.fromSec]));
+  const lengths = gaps.flatMap((g) =>
+    g === null || g.toSec - g.fromSec >= dropSec ? [] : [g.toSec - g.fromSec],
+  );
   lengths.sort((a, b) => a - b);
   const mid = lengths.length >> 1;
   const median =
@@ -123,7 +126,9 @@ export function tempoOf(throws: readonly RoundThrow[]): Tempo {
 
   const runs: { fromSec: number; toSec: number }[][] = [[]];
   for (const g of gaps) {
-    if (g !== null && g.toSec - g.fromSec <= pauseGapFactor * median)
+    const sec = g === null ? 0 : g.toSec - g.fromSec;
+    // No tempo is counted across a drop, however slow the juggling.
+    if (g !== null && sec < dropSec && sec <= pauseGapFactor * median)
       runs[runs.length - 1]?.push(g);
     else runs.push([]);
   }

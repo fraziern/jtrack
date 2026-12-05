@@ -25,7 +25,6 @@ import {
   AutoCorrector,
   isWorthMoving,
   rebuildRun,
-  rescore,
   translatePair,
   type RunPeak,
   type Shift,
@@ -1088,25 +1087,26 @@ const loggedTarget = (result: HitResult | null) =>
       };
 
 /**
- * Once per run, when due, shifts the targets to fit the throws so far and scores the run's peaks
- * again against them (SPEC 5.9).
+ * When due (early in a run, and again after a drop), shifts the targets to fit the throws and
+ * scores those throws again against them (SPEC 5.9).
  */
 function autoCorrectTargets(tSec: number): void {
   if (practiceToggle.checked || !targetsToggle.checked || boxToggle.checked) return;
   if (targets.dragging) return; // not from under the pointer
+  if (autoCorrector.checkDrop(roundTimeline.elapsedSec)) toast.show('Auto-correct active again');
   const due = autoCorrector.take(roundTimeline.elapsedSec);
   if (due === null) return;
   const radiusPx = targets.circles?.right.radiusPx;
   if (radiusPx === undefined || !isWorthMoving(due.shift, radiusPx)) return;
   const shift = targets.shift(due.shift.dxPx, due.shift.dyPx); // less if the frame stops it
   if (shift === null || (shift.dxPx === 0 && shift.dyPx === 0)) return;
-  const after = rescore(due.peaks, shift);
-  ({ stats, throws: roundThrows } = rebuildRun(after, roundTimeline));
+  const { before, after, run } = autoCorrector.apply({ shift, from: due.from });
+  ({ stats, throws: roundThrows } = rebuildRun(run, roundTimeline));
   after.forEach((p, i) => {
-    const before = due.peaks[i]?.result ?? null;
+    const was = before[i]?.result ?? null;
     // The HUD's counts are for this pass of the clip.
     if (p.segment === roundTimeline.segment) {
-      peakCounts[outcomeOf(before)]--;
+      peakCounts[outcomeOf(was)]--;
       peakCounts[outcomeOf(p.result)]++;
     }
     const record = runLogRecords.get(p.peak);
@@ -1114,7 +1114,6 @@ function autoCorrectTargets(tSec: number): void {
       trackLog.rescorePeak(record, p.peak, outcomeOf(p.result), loggedTarget(p.result));
     }
   });
-  runLogRecords.clear();
   trackLog.note(
     tSec,
     `targets auto-corrected by ${shift.dxPx.toFixed(0)}, ${shift.dyPx.toFixed(0)} px`,

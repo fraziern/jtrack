@@ -572,6 +572,10 @@ body {
   display: block;
 }
 
+.dash-drop {
+  fill: rgb(255 138 138 / 13%);
+}
+
 .dash-beat {
   stroke: rgb(255 255 255 / 11%);
 }

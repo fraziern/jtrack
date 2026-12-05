@@ -9,6 +9,7 @@ import {
   windowSec,
   type RunPeak,
 } from './autoCorrect';
+import { dropSec } from './drop';
 import { evaluatePeak, type HitResult } from './hits';
 import { RoundTimeline } from './roundLog';
 import type { TargetPair } from './targets';
@@ -113,8 +114,15 @@ describe('rescore with other radii, and rebuildRun', () => {
 });
 
 describe('AutoCorrector', () => {
-  const throws = (a: AutoCorrector, tSec: number): void => {
-    for (const x of [400, 800, 400, 800]) a.add(runPeak(x, 320, tSec));
+  /** Four scored throws, 0.5 s apart from `tSec`, `dyPx` below the targets. */
+  const throws = (a: AutoCorrector, tSec: number, dyPx = 20): void => {
+    [400, 800, 400, 800].forEach((x, i) => {
+      a.add(runPeak(x, 300 + dyPx, tSec + 0.5 * i));
+    });
+  };
+  /** Throws every second from `fromSec` through `toSec`, so there is no drop. */
+  const keepThrowing = (a: AutoCorrector, fromSec: number, toSec: number): void => {
+    for (let t = fromSec; t <= toSec; t++) a.add(runPeak(400, 320, t));
   };
 
   it('waits for the window after the first scored throw, then fires once', () => {
@@ -122,11 +130,10 @@ describe('AutoCorrector', () => {
     a.arm();
     a.add(runPeak(400, 900, 0)); // too low: does not start the window
     throws(a, 2);
+    keepThrowing(a, 4, 7);
     expect(a.take(2 + windowSec - 0.1)).toBeNull();
-    const due = a.take(2 + windowSec);
-    expect(due?.shift).toEqual({ dxPx: 0, dyPx: 20 });
-    expect(due?.peaks).toHaveLength(5);
-    expect(a.active).toBe(false);
+    expect(a.take(2 + windowSec)).toEqual({ shift: { dxPx: 0, dyPx: 20 }, from: 0 });
+    expect(a.active).toBe(true); // still collecting, for the drop
     expect(a.take(100)).toBeNull();
   });
 
@@ -136,7 +143,51 @@ describe('AutoCorrector', () => {
     a.add(runPeak(400, 320, 0));
     expect(a.take(20)).toBeNull();
     throws(a, 21);
-    expect(a.take(21)).not.toBeNull();
+    expect(a.take(26)).not.toBeNull();
+  });
+
+  it('turns back on after a drop, measuring and rescoring only the throws since', () => {
+    const a = new AutoCorrector();
+    a.arm();
+    throws(a, 0);
+    const first = a.take(windowSec);
+    expect(first).not.toBeNull();
+    if (first === null) return;
+    a.apply(first);
+    expect(a.checkDrop(1.5 + dropSec - 0.1)).toBe(false);
+    expect(a.checkDrop(1.5 + dropSec)).toBe(true);
+    expect(a.checkDrop(30)).toBe(false); // said once per drop
+    expect(a.take(30)).toBeNull(); // the window waits for the next throw
+    throws(a, 40, -30);
+    keepThrowing(a, 42, 45);
+    expect(a.take(40 + windowSec - 0.1)).toBeNull();
+    const second = a.take(40 + windowSec);
+    expect(second?.from).toBe(4);
+    if (second === null) return;
+    const { before, after, run } = a.apply(second);
+    expect(before).toHaveLength(after.length);
+    expect(run).toHaveLength(4 + after.length);
+    expect(run[0]?.result?.dyPx).toBe(0); // as the first correction left it
+  });
+
+  it('starts the first window over, silently, after a drop before it was taken', () => {
+    const a = new AutoCorrector();
+    a.arm();
+    throws(a, 0);
+    expect(a.checkDrop(1.5 + dropSec)).toBe(false);
+    expect(a.take(20)).toBeNull();
+    throws(a, 20);
+    keepThrowing(a, 22, 25);
+    expect(a.take(25)?.from).toBe(4);
+  });
+
+  it('does not count low peaks as throws', () => {
+    const a = new AutoCorrector();
+    a.arm();
+    throws(a, 0);
+    a.add(runPeak(400, 900, 3));
+    expect(a.checkDrop(1.5 + dropSec)).toBe(false);
+    expect(a.take(20)).toBeNull(); // the drop started the measurement over
   });
 
   it('does nothing unless armed, and clear forgets the throws', () => {
@@ -147,9 +198,11 @@ describe('AutoCorrector', () => {
     throws(a, 0);
     a.clear();
     expect(a.take(10)).toBeNull();
+    expect(a.checkDrop(10)).toBe(false);
     expect(a.active).toBe(true);
     throws(a, 10);
     a.disarm();
+    expect(a.checkDrop(30)).toBe(false);
     expect(a.take(30)).toBeNull();
   });
 });

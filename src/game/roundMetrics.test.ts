@@ -72,6 +72,11 @@ describe('tempoOf', () => {
     expect(new Set(t.series.map((p) => p.run)).size).toBeGreaterThan(2);
   });
 
+  it('never counts a drop, even when the gaps are long enough for it to pass as one', () => {
+    const slow = [0, 1.5, 3, 5.4, 6.9].map((t) => at(t)); // 2.4 s is under 1.75 median gaps
+    expect(tempoOf(slow).averageBpm).toBeCloseTo(40);
+  });
+
   it('counts balls thrown together as one beat', () => {
     const pairs = steady(0, 10).flatMap((t) => [t, { ...t, tSec: t.tSec + 0.01 }]);
     const t = tempoOf(pairs);

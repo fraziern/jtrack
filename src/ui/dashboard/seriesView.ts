@@ -4,6 +4,7 @@
  * lines are never stretched; `dashboardView` redraws on a size change.
  */
 import { formatClock } from '../../game/drill';
+import { dropPeriods, dropSec, type Period } from '../../game/drop';
 import type { Side } from '../../game/hits';
 import type { RoundThrow } from '../../game/roundLog';
 import type { Tempo } from '../../game/roundMetrics';
@@ -11,7 +12,7 @@ import { offsetExtent, timeTicks } from './chartMath';
 import { el, svgEl } from './dom';
 import { offsetText } from './scatterView';
 
-/** A gap longer than this breaks a line: nothing was thrown in between. */
+/** A circle's line also breaks after this long without a throw to it. */
 const lineBreakSec = 4;
 const pad = { left: 44, right: 12, top: 6, bottom: 6, axis: 16 } as const;
 
@@ -36,13 +37,18 @@ interface Chart {
 export function offsetPoints(
   throws: readonly RoundThrow[],
   value: (t: RoundThrow) => number,
+  drops: readonly Period[] = [],
 ): Point[] {
   let run = 0;
   let last: RoundThrow | null = null;
   return [...throws]
     .sort((a, b) => a.tSec - b.tSec)
     .map((t) => {
-      if (last !== null && (t.segment !== last.segment || t.tSec - last.tSec > lineBreakSec)) run++;
+      if (last !== null) {
+        const from = last.tSec;
+        const dropped = drops.some((d) => d.fromSec >= from && d.fromSec < t.tSec);
+        if (dropped || t.segment !== last.segment || t.tSec - from > lineBreakSec) run++;
+      }
       last = t;
       return {
         tSec: t.tSec,
@@ -61,15 +67,15 @@ export interface SeriesData {
   sides: readonly [Side, Side];
 }
 
-function charts(data: SeriesData): Chart[] {
+function charts(data: SeriesData, drops: readonly Period[]): Chart[] {
   const extent = offsetExtent(data.throws.flatMap((t) => [t.upRadii, t.outRadii]));
   const offsets = data.sides.map((side, i): Chart => {
     const own = data.throws.filter((t) => t.side === side);
     return {
       label: i === 0 ? 'Left circle' : 'Right circle',
       series: [
-        { className: 'dash-up', points: offsetPoints(own, (t) => t.upRadii) },
-        { className: 'dash-out', points: offsetPoints(own, (t) => t.outRadii) },
+        { className: 'dash-up', points: offsetPoints(own, (t) => t.upRadii, drops) },
+        { className: 'dash-out', points: offsetPoints(own, (t) => t.outRadii, drops) },
       ],
       yMin: -extent,
       yMax: extent,
@@ -121,6 +127,7 @@ function draw(
   chart: Chart,
   endSec: number,
   peakTimesSec: readonly number[],
+  drops: readonly Period[],
   widthPx: number,
   heightPx: number,
   withAxis: boolean,
@@ -137,6 +144,18 @@ function draw(
     const clamped = Math.min(chart.yMax, Math.max(chart.yMin, v));
     return bottom - ((clamped - chart.yMin) / (chart.yMax - chart.yMin)) * (bottom - pad.top);
   };
+  // Drops are shaded, behind everything else.
+  for (const { fromSec, toSec } of drops) {
+    svg.append(
+      svgEl('rect', {
+        x: x(fromSec),
+        y: pad.top,
+        width: Math.max(0, x(toSec) - x(fromSec)),
+        height: Math.max(0, bottom - pad.top),
+        class: 'dash-drop',
+      }),
+    );
+  }
   // Every peak of both circles, on every chart: their spacing shows the tempo.
   for (const t of peakTimesSec) {
     svg.append(svgEl('line', { x1: x(t), x2: x(t), y1: pad.top, y2: bottom, class: 'dash-beat' }));
@@ -219,11 +238,17 @@ export function renderSeries(root: HTMLElement, data: SeriesData): () => void {
     legend.append(item);
   }
   legend.append(
-    el('span', 'units: target radii; dashed lines are ±1; upright lines are peaks', 'muted'),
+    el(
+      'span',
+      `units: target radii; dashed lines are ±1; upright lines are peaks; shaded: drops (${String(dropSec)} s+ without a throw)`,
+      'muted',
+    ),
   );
   head.append(el('h3', 'Over the round'), legend);
 
-  const rows = charts(data).map((chart) => {
+  const peakTimesSec = data.throws.map((t) => t.tSec);
+  const drops = dropPeriods(peakTimesSec, data.endSec);
+  const rows = charts(data, drops).map((chart) => {
     const row = el('div', undefined, 'dash-chart');
     const holder = el('div', undefined, 'dash-chart-plot');
     row.append(el('h4', chart.label), holder);
@@ -231,13 +256,20 @@ export function renderSeries(root: HTMLElement, data: SeriesData): () => void {
   });
   root.replaceChildren(head, ...rows.map((r) => r.row));
 
-  const peakTimesSec = data.throws.map((t) => t.tSec);
   return () => {
     rows.forEach(({ chart, holder }, i) => {
       const { clientWidth, clientHeight } = holder;
       if (clientWidth <= 0 || clientHeight <= 0) return;
       holder.replaceChildren(
-        draw(chart, data.endSec, peakTimesSec, clientWidth, clientHeight, i === rows.length - 1),
+        draw(
+          chart,
+          data.endSec,
+          peakTimesSec,
+          drops,
+          clientWidth,
+          clientHeight,
+          i === rows.length - 1,
+        ),
       );
     });
   };

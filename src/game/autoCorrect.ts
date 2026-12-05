@@ -2,12 +2,14 @@
  * Auto-correcting the targets early in a round (SPEC 5.9). Pure: no DOM, no clock; times are
  * seconds of footage on the round timeline, positions unmirrored video pixels.
  *
- * Once per run, `windowSec` after the first scored throw (or as soon after as there are enough
- * throws), both targets are shifted together by how far the throws peaked from them, and the run's
- * peaks so far are scored again against the shifted targets.
+ * `windowSec` after the first scored throw of a run (or as soon after as there are enough throws),
+ * both targets are shifted together by how far the throws peaked from them, and the peaks measured
+ * are scored again against the shifted targets. After a drop (`drop.ts`) it
+ * does the same once more, from the next throw; the throws from before the drop keep their scores.
  */
 import type { Peak } from '../track/peakDetector';
 import { median } from '../util/median';
+import { dropSec } from './drop';
 import { evaluatePeak, type HitResult } from './hits';
 import { roundThrow, type RoundThrow, type RoundTimeline } from './roundLog';
 import { addResult, emptyStats, type SessionStats } from './stats';
@@ -90,49 +92,91 @@ export function rebuildRun(
   return { stats, throws };
 }
 
-/** Collects a run's peaks and says, once, when and how far to move the targets. */
+/** What `take` says: how far to move, and where in the run the peaks it measured begin. */
+export interface Correction {
+  shift: Shift;
+  from: number;
+}
+
+/** Collects a run's peaks and says when and how far to move the targets. */
 export class AutoCorrector {
-  private armed = false;
+  private on = false;
+  /** Measuring toward a correction; false once it is taken, until a drop. */
+  private measuring = false;
   private peaks: RunPeak[] = [];
+  /** Index of the first peak of the current measurement. */
+  private from = 0;
+  /** The last scored throw since the run began or the last drop; null if none. */
+  private lastThrowSec: number | null = null;
 
   /** A run begins. */
   arm(): void {
-    this.armed = true;
-    this.peaks = [];
+    this.on = true;
+    this.clear();
   }
 
-  /** The run is over, was corrected, or the targets were set by hand. */
+  /** The run is over, or the targets were set by hand: nothing more until the next `arm`. */
   disarm(): void {
-    this.armed = false;
-    this.peaks = [];
+    this.on = false;
+    this.clear();
   }
 
-  /** Forgets the peaks (the stats were reset); the window starts over. */
+  /** Forgets the peaks (the stats were reset); the measurement starts over. */
   clear(): void {
+    this.measuring = this.on;
     this.peaks = [];
+    this.from = 0;
+    this.lastThrowSec = null;
   }
 
+  /** On for this run, whether measuring or waiting for a drop: its peaks are to be `add`ed. */
   get active(): boolean {
-    return this.armed;
+    return this.on;
   }
 
   add(peak: RunPeak): void {
-    if (this.armed) this.peaks.push(peak);
+    if (!this.on) return;
+    this.peaks.push(peak);
+    if (peak.result !== null) this.lastThrowSec = peak.tSec;
+  }
+
+  /**
+   * At round time `nowSec`, notices a drop: the measurement starts over with the next throw. True
+   * if that turned correcting back on (a correction had been taken), which is worth saying.
+   */
+  checkDrop(nowSec: number): boolean {
+    if (this.lastThrowSec === null || nowSec - this.lastThrowSec < dropSec) return false;
+    const wasTaken = !this.measuring;
+    this.measuring = true;
+    this.from = this.peaks.length;
+    this.lastThrowSec = null;
+    return wasTaken;
   }
 
   /**
    * At round time `nowSec`: null until the window has passed and there are enough throws. Then,
-   * once, the shift and the run's peaks, and the corrector disarms.
+   * once per measurement, the correction.
    */
-  take(nowSec: number): { shift: Shift; peaks: RunPeak[] } | null {
-    if (!this.armed) return null;
-    const results = this.peaks.flatMap((p) => (p.result === null ? [] : [p.result]));
-    const first = this.peaks.find((p) => p.result !== null);
+  take(nowSec: number): Correction | null {
+    if (!this.measuring) return null;
+    const measured = this.peaks.slice(this.from);
+    const results = measured.flatMap((p) => (p.result === null ? [] : [p.result]));
+    const first = measured.find((p) => p.result !== null);
     if (first === undefined || nowSec - first.tSec < windowSec) return null;
     const shift = correctionShift(results);
     if (shift === null) return null;
-    const peaks = this.peaks;
-    this.disarm();
-    return { shift, peaks };
+    this.measuring = false;
+    return { shift, from: this.from };
+  }
+
+  /**
+   * The targets moved by `shift`: scores the peaks from `from` on again. Returns those as they
+   * were and as they are now, and the whole run with them replaced.
+   */
+  apply({ shift, from }: Correction): { before: RunPeak[]; after: RunPeak[]; run: RunPeak[] } {
+    const before = this.peaks.slice(from);
+    const after = rescore(before, shift);
+    this.peaks = [...this.peaks.slice(0, from), ...after];
+    return { before, after, run: [...this.peaks] };
   }
 }

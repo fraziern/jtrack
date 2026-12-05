@@ -843,6 +843,7 @@ practiceToggle.addEventListener('change', () => {
 window.addEventListener('keydown', (e) => {
   if (!isShortcut(e, 'p')) return;
   if (!historyDialog.hidden || !drillSummaryEl.hidden) return; // a dialog is up: not behind it
+  if (drillEndTimer !== null) return; // the round just ended: the dashboard is about to show
   practiceToggle.click(); // as the switch: it fires `change`
 });
 byId('suggest-button', HTMLButtonElement).addEventListener('click', () => {

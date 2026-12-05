@@ -49,7 +49,21 @@ def export_onnx(model, imgsz: int, opset: int, end2end: bool, target: Path) -> P
     target.parent.mkdir(parents=True, exist_ok=True)
     # Every size exports to the same <weights>.onnx, so move it before the next export.
     shutil.move(exported, target)
+    strip_dataset_path(target)
     return target
+
+
+def strip_dataset_path(path: Path) -> None:
+    """Removes "trained on <path>" from the model's description: Ultralytics writes the dataset's
+    full local path there, and the ball models are published."""
+    import onnx
+
+    model = onnx.load(path)
+    for prop in model.metadata_props:
+        if prop.key == "description":
+            prop.value = prop.value.split(" trained on ")[0]
+    model.doc_string = model.doc_string.split(" trained on ")[0]
+    onnx.save(model, path)
 
 
 def export(model_name: str, imgsz: int, opset: int) -> Path:

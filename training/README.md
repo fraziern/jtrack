@@ -112,6 +112,16 @@ The last model (`runs/ball-color-h1-g4`) is the one to ship (4.4); it names the 
 
 G3's false boxes drop from 6 to 0 (416) and from 3 to 0 (320) with no recall lost there; the only loss is one ball on A2 at 416. The F1 models (`ball-color-f1`, `ball-color-f1-320`) are the ones to ship. Their color accuracy is 0.990–1.000.
 
+**Shipped models against pretrained (SPEC 4.4, 2026-12-05).** `evaluate.py --name 4.4-416` (and `--imgsz 320 --name 4.4-320`) with `--model pretrained=training/weights/yolo26n.pt` and `--model shipped=fixtures-private/runs/ball-color-f1/weights/best.pt` (`ball-color-f1-320` at 320) over the five clips above. Recall / precision:
+
+| Clip       | Pretrained 416 | Shipped `ball-416` | Pretrained 320 | Shipped `ball-320` |
+| ---------- | -------------- | ------------------ | -------------- | ------------------ |
+| A2 (val)   | 0.000 / –      | 0.898 / 0.980      | 0.000 / –      | 0.917 / 0.990      |
+| G1 farther | 0.000 / –      | 1.000 / 1.000      | 0.000 / –      | 1.000 / 0.991      |
+| G1 closer  | 0.069 / 1.000  | 0.986 / 0.947      | 0.056 / 1.000  | 0.972 / 0.986      |
+| G2         | 0.000 / –      | 1.000 / 1.000      | 0.000 / –      | 1.000 / 1.000      |
+| G3         | 0.000 / –      | 1.000 / 1.000      | 0.000 / –      | 1.000 / 1.000      |
+
 ## Licenses
 
 Ultralytics code and the YOLO11/YOLO26 weights are AGPL-3.0 (per Ultralytics' license for its released weights), which matches this project. The weights are trained on COCO: its annotations are CC BY 4.0, and its images are Flickr photos under their own terms. We don't redistribute any COCO images. torch is BSD-3, onnx and opencv-python are Apache-2.0, and onnxruntime is MIT.

@@ -7,7 +7,8 @@ Everything runs on your device: no video or frames leave the browser.
 ## Features
 
 - **Analysis dashboard** after every round: where each throw peaked, how your accuracy, drift and tempo changed, and how you compare with earlier rounds ([details below](#analysis-dashboard)).
-- **Ball tracking** from a live camera or a video file, using an on-device machine-learning detector and a motion tracker. No special hardware beyond LED balls and a webcam.
+- **Custom-tuned ball detector:** a YOLO model fine-tuned specifically on LED juggling balls (red, green and blue), which general-purpose models mostly miss. It identifies each ball's color, runs in your browser, and its weights are included ([training details](training/README.md)).
+- **Ball tracking** from a live camera or a video file, combining that detector with a motion tracker. No special hardware beyond LED balls and a webcam.
 - **Targets that fit your pattern:** throw a few practice throws and the app suggests two symmetrical targets. Drag to move or resize them, or pick Easy, Medium or Hard.
 - **Instant feedback:** each throw is scored at its peak, with a target flash, score and tone on a hit and a marker on a miss.
 - **Auto-correcting targets** that shift to where you are actually throwing early in a round.

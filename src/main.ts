@@ -287,13 +287,17 @@ hudToggle.addEventListener('change', () => {
   videoCanvas.draw(); // the tracker trails follow it
   persistSoon();
 });
-window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'h' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+/** Whether this key press is the one-letter shortcut `key`. */
+function isShortcut(e: KeyboardEvent, key: string): boolean {
+  if (e.key.toLowerCase() !== key || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false;
   // Not while typing or choosing in a menu (type-ahead "h" picks "Hard").
   const t = e.target;
-  if (t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
-  if (t instanceof HTMLInputElement && t.type === 'text') return;
-  if (t instanceof HTMLElement && t.isContentEditable) return;
+  if (t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return false;
+  if (t instanceof HTMLInputElement && t.type === 'text') return false;
+  return !(t instanceof HTMLElement && t.isContentEditable);
+}
+window.addEventListener('keydown', (e) => {
+  if (!isShortcut(e, 'h')) return;
   hudToggle.checked = !hudToggle.checked;
   hud.setVisible(hudToggle.checked);
   videoCanvas.draw();
@@ -386,10 +390,13 @@ const targets = new TargetEditor(
 );
 /** Where the tracker listens (SPEC 5.2b), or null for everywhere. */
 function currentZone(): PatternBox | null {
+  return zoneWhen(practiceToggle.checked);
+}
+function zoneWhen(practice: boolean): PatternBox | null {
   return activeZone({
     margins: zoneMargins,
     box: patternBox.box,
-    practice: practiceToggle.checked,
+    practice,
     targets: targets.circles,
   });
 }
@@ -542,8 +549,11 @@ videoCanvas.addOverlay((ctx, view) => {
   patternBox.setFrame(view.widthPx, view.heightPx);
   const box = patternBox.displayBox;
   if (boxToggle.checked && box !== null) drawPatternBox(ctx, view, box, true);
-  const zone = currentZone();
-  if (showTrackerAids() && zone !== null) drawTrackingZone(ctx, view, zone);
+  // Drawn in practice too, faded, to show where it will be: nothing is filtered then.
+  const zone = zoneWhen(false);
+  if (showTrackerAids() && zone !== null) {
+    drawTrackingZone(ctx, view, zone, practiceToggle.checked);
+  }
   targets.setFrame(view.widthPx, view.heightPx);
   const pair = targets.circles;
   if (targetsToggle.checked && pair !== null) {
@@ -829,6 +839,11 @@ practiceToggle.addEventListener('change', () => {
   }
   practiceStatus.textContent = practiceToggle.checked ? 'Throw a few, then Suggest targets' : '';
   videoCanvas.draw();
+});
+window.addEventListener('keydown', (e) => {
+  if (!isShortcut(e, 'p')) return;
+  if (!historyDialog.hidden || !drillSummaryEl.hidden) return; // a dialog is up: not behind it
+  practiceToggle.click(); // as the switch: it fires `change`
 });
 byId('suggest-button', HTMLButtonElement).addEventListener('click', () => {
   const marks = practiceMarks.active(lastFrameSec, trailFadeSec);

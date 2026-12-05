@@ -2,18 +2,21 @@ import type { PatternBox } from '../game/patternBox';
 import { centerXPx } from '../game/patternBox';
 import type { OverlayView } from './videoCanvas';
 
-/** The tracking zone around the box (SPEC 5.2b), drawn with the tracker aids. */
+/** The tracking zone around the box (SPEC 5.2b), drawn with the tracker aids; faded when idle. */
 export function drawTrackingZone(
   ctx: CanvasRenderingContext2D,
   view: OverlayView,
   zone: PatternBox,
+  idle: boolean,
 ): void {
   const lineWidth = Math.max(2, view.heightPx / 360);
   ctx.lineWidth = lineWidth;
   ctx.strokeStyle = '#fb4';
+  ctx.globalAlpha = idle ? 0.5 : 1;
   ctx.setLineDash([lineWidth * 6, lineWidth * 4]);
   ctx.strokeRect(zone.x1, zone.y1, zone.x2 - zone.x1, zone.y2 - zone.y1);
   ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
 }
 
 /**

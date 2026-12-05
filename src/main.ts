@@ -363,7 +363,8 @@ function showTrackerAids(): boolean {
   return hudToggle.checked;
 }
 videoCanvas.addOverlay((ctx, view) => {
-  if (showTrackerAids()) drawDetections(ctx, view, detection.detections, detection.currentModel);
+  if (!showTrackerAids()) return;
+  drawDetections(ctx, view, detection.detections, detection.currentModel, currentZone());
 });
 // The feedback trails (SPEC 5.5): their own overlay, for the player; the look is the Trails menu.
 videoCanvas.addOverlay((ctx, view) => {
@@ -390,7 +391,7 @@ const targets = new TargetEditor(
   },
 );
 /**
- * Where the tracker listens (experiment): around the pattern box. Null (everywhere) without a box,
+ * Where the tracker listens (SPEC 5.2b): around the pattern box. Null (everywhere) without a box,
  * and in practice, where the juggler may be somewhere new and the throws define the next box.
  */
 function currentZone(): PatternBox | null {

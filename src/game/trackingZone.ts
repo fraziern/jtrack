@@ -1,5 +1,5 @@
 /**
- * The tracking zone (experiment): the pattern box grown by margins. Detections and color-search
+ * The tracking zone (SPEC 5.2b): the pattern box grown by margins. Detections and color-search
  * blobs outside it are kept from the tracker, so lamps and other lit things far from the pattern
  * cannot start or pull a track. Pure; unmirrored video pixels.
  */
@@ -16,9 +16,10 @@ export interface ZoneMargins {
 
 /**
  * On the clips with dumped detections (boxes sized from their throws, `autoBox`), labeled balls got
- * at most 0.40 widths beyond the sides, 0.39 heights above and 1.18 heights below.
+ * at most 0.40 widths beyond the sides, 0.39 heights above and 1.18 heights below. Live, a ball got
+ * to 7 px inside a side margin of 0.5, so the sides have 0.6.
  */
-export const defaultZoneMargins: ZoneMargins = { side: 0.5, top: 0.75, bottom: 1.5 };
+export const defaultZoneMargins: ZoneMargins = { side: 0.6, top: 0.75, bottom: 1.5 };
 
 /** The zone around `box`. It may reach past the frame, which does no harm. */
 export function trackingZone(

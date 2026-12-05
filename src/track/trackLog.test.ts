@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TrackLog } from './trackLog';
+import { applyZone, TrackLog } from './trackLog';
 import { TrackManager } from './trackManager';
 
 const meta = { clip: 'clip.mp4', widthPx: 1920, heightPx: 1080, options: {} };
@@ -131,5 +131,52 @@ describe('TrackLog', () => {
     for (const key of ['tx', 'ty', 'r', 'd']) expect(low).not.toHaveProperty(key);
     log.rescorePeak(record, peak, 'miss', { xPx: 600, yPx: 200, radiusPx: 40, distPx: 100 });
     expect(log.toJSON(meta).records[0]).toMatchObject({ res: 'miss', tx: 600, d: 100 });
+  });
+});
+
+describe('the tracking zone in the log', () => {
+  const meta = { clip: 'c', widthPx: 100, heightPx: 100, options: {} };
+  const zone = { x1: 0, y1: 0, x2: 50, y2: 50 };
+
+  it('is recorded when it changes, and again after clearing', () => {
+    const log = new TrackLog();
+    log.zone(0, null);
+    log.zone(1, zone);
+    log.zone(2, zone);
+    log.zone(3, null);
+    expect(log.toJSON(meta).records.map((r) => r.k === 'z' && r.t)).toEqual([0, 1, 3]);
+    log.clear();
+    log.zone(4, null);
+    expect(log.length).toBe(1);
+  });
+
+  it('survives the oldest records being dropped', () => {
+    const log = new TrackLog(10);
+    log.zone(0, zone);
+    for (let i = 1; i <= 30; i++) log.note(i, 'x');
+    expect(log.toJSON(meta).records[0]).toEqual({ k: 'z', t: 0, zone: [0, 0, 50, 50] });
+  });
+
+  it('is applied to boxes and blobs for a replay', () => {
+    const log = new TrackLog();
+    const box = (x: number, classId: number) => ({
+      x1: x,
+      y1: 10,
+      x2: x + 10,
+      y2: 20,
+      score: 1,
+      classId,
+    });
+    log.detections(0, 0, [box(80, 1), box(10, 2)]);
+    log.zone(1, zone);
+    log.detections(1, 1, [box(80, 1), box(10, 2)]);
+    log.blob(1, 1, 7, { xPx: 80, yPx: 10, pixels: 5 });
+    log.zone(2, null);
+    log.blob(2, 2, 7, { xPx: 80, yPx: 10, pixels: 5 });
+    const out = applyZone(log.toJSON(meta).records);
+    expect(out[0]).toMatchObject({ cls: [1, 2] });
+    expect(out[2]).toMatchObject({ boxes: [[10, 10, 20, 20, 1]], cls: [2] });
+    expect(out[3]).toMatchObject({ x: null, y: null });
+    expect(out[5]).toMatchObject({ x: 80, y: 10 });
   });
 });

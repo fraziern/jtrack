@@ -10,7 +10,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Detection } from '../src/detect/types';
-import { TrackLog } from '../src/track/trackLog';
+import { applyZone, TrackLog } from '../src/track/trackLog';
 import { TrackManager, trackerOptionsForFrame } from '../src/track/trackManager';
 
 const [file, out] = process.argv.slice(2).filter((a) => a !== '--');
@@ -21,6 +21,7 @@ type Rec = {
   now?: number;
   boxes?: number[][];
   cls?: number[];
+  zone?: number[] | null;
   id?: number;
   x?: number | null;
   y?: number | null;
@@ -37,15 +38,21 @@ const mgr = new TrackManager({
     log.event(e);
   },
 });
-for (const r of src.records) {
-  if (r.k === 'f' && r.t !== undefined) {
+/** What the tracker saw live; the output log keeps the originals and the zone. */
+const seen = applyZone(src.records);
+for (const [n, r] of src.records.entries()) {
+  const used = seen[n] ?? r;
+  if (r.k === 'z' && r.t !== undefined) {
+    const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = r.zone ?? [];
+    log.zone(r.t, r.zone ? { x1, y1, x2, y2 } : null);
+  } else if (r.k === 'f' && r.t !== undefined) {
     mgr.advance(r.t);
     log.frame(r.t, mgr.tracks);
   } else if (r.k === 'd' && r.boxes !== undefined && r.t !== undefined) {
-    const dets: Detection[] = r.boxes.map((b, i) => ({
+    const dets: Detection[] = (used.boxes ?? []).map((b, i) => ({
       box: { x1: b[0] ?? 0, y1: b[1] ?? 0, x2: b[2] ?? 0, y2: b[3] ?? 0 },
       score: b[4] ?? 0,
-      classId: r.cls?.[i] ?? 0,
+      classId: used.cls?.[i] ?? 0,
     }));
     mgr.ingest(r.t, dets);
     log.detections(
@@ -62,7 +69,7 @@ for (const r of src.records) {
       })),
     );
   } else if (r.k === 'b' && r.id !== undefined && r.t !== undefined && r.x != null && r.y != null) {
-    mgr.applyBlob(r.id, r.x, r.y, r.t);
+    if (used.x != null) mgr.applyBlob(r.id, r.x, r.y, r.t);
   }
 }
 writeFileSync(out, JSON.stringify(log.toJSON({ ...src.meta, options: {} })));

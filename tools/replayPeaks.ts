@@ -14,6 +14,7 @@ import type { Detection } from '../src/detect/types';
 import { defaultMatchOptions, evaluatePeaks, summarizeEval } from '../src/peaks/peakEval';
 import { parsePeaks } from '../src/peaks/peakLabels';
 import { PeakDetector, peakOptionsForFrame } from '../src/track/peakDetector';
+import { applyZone } from '../src/track/trackLog';
 import { TrackManager, trackerOptionsForFrame } from '../src/track/trackManager';
 
 const [file] = process.argv.slice(2).filter((a) => a !== '--');
@@ -41,7 +42,7 @@ const found: { tSec: number; xPx: number; yPx: number; outcome: string }[] = [];
 const sizes: number[] = [];
 /** The live tracks (id, x, y) of the latest frame record: where a blob's live track was. */
 let liveTracks: number[][] = [];
-for (const r of log.records) {
+for (const r of applyZone(log.records)) {
   if (r.k === 'f' && r.t !== undefined) {
     liveTracks = (r as Rec & { tracks: number[][] }).tracks;
     mgr.advance(r.t);

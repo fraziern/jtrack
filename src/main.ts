@@ -16,7 +16,7 @@ import { settingsVersion, type Settings, type SourceKind } from './game/settings
 import { loadSettings, saveSettings } from './ui/settingsStore';
 import { PatternBoxInput } from './ui/patternBoxInput';
 import { drawPatternBox, drawTrackingZone } from './ui/patternBoxOverlay';
-import { detectionsInZone, inZone, parseZoneParam, trackingZone } from './game/trackingZone';
+import { activeZone, detectionsInZone, inZone, parseZoneParam } from './game/trackingZone';
 import { TargetEditor, maxRadiusFrac, minRadiusFrac, type TargetPair } from './game/targets';
 import { TargetInput } from './ui/targetInput';
 import { drawTargets } from './ui/targetOverlay';
@@ -334,13 +334,7 @@ function logName(): string {
 byId('save-log-button', HTMLButtonElement).addEventListener('click', () => {
   const heightPx = trackerHeightPx;
   trackLog.note(lastFrameSec, 'saved'); // marks the moment you pressed the button
-  const zone = currentZone();
-  trackLog.note(
-    lastFrameSec,
-    zone === null
-      ? 'tracking zone off'
-      : `tracking zone x ${zone.x1.toFixed(0)} to ${zone.x2.toFixed(0)}, y ${zone.y1.toFixed(0)} to ${zone.y2.toFixed(0)}`,
-  );
+  zoneForTracker();
   const log = trackLog.toJSON({
     clip: logName(),
     widthPx: activeSource?.video.videoWidth ?? 0,
@@ -390,14 +384,20 @@ const targets = new TargetEditor(
     patternBox.setBox(box); // a shift-drag moves both targets by moving the box they hang on
   },
 );
-/**
- * Where the tracker listens (SPEC 5.2b): around the pattern box. Null (everywhere) without a box,
- * and in practice, where the juggler may be somewhere new and the throws define the next box.
- */
+/** Where the tracker listens (SPEC 5.2b), or null for everywhere. */
 function currentZone(): PatternBox | null {
-  const box = patternBox.box;
-  if (zoneMargins === null || box === null || practiceToggle.checked) return null;
-  return trackingZone(box, zoneMargins);
+  return activeZone({
+    margins: zoneMargins,
+    box: patternBox.box,
+    practice: practiceToggle.checked,
+    targets: targets.circles,
+  });
+}
+/** The zone to filter the tracker's input with, noted in the track log when it changes. */
+function zoneForTracker(): PatternBox | null {
+  const zone = currentZone();
+  trackLog.zone(lastFrameSec, zone);
+  return zone;
 }
 function zoneHudText(): string {
   if (zoneMargins === null) return 'off';
@@ -989,7 +989,7 @@ detection.onResult = () => {
   const tSec = detection.latestMediaTimeSec;
   if (tSec !== null) {
     const startMs = performance.now();
-    const balls = detectionsInZone(currentZone(), detection.ballDetections);
+    const balls = detectionsInZone(zoneForTracker(), detection.ballDetections);
     zoneDropped.boxes += detection.ballDetections.length - balls.length;
     tracker.ingest(tSec, balls);
     trackLog.detections(
@@ -1018,7 +1018,7 @@ detection.onResult = () => {
 };
 roiClient.onResult = (tSec, results, workerMs) => {
   const startMs = performance.now();
-  const zone = currentZone();
+  const zone = zoneForTracker();
   for (const r of results) {
     trackLog.blob(lastFrameSec, tSec, r.id, r.blob);
     if (r.blob === null) continue;

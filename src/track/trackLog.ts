@@ -10,9 +10,13 @@
  *    `cls`: the model's class id of each box (for the ball model, its color: 0 red, 1 green, 2 blue);
  *  - `b` a color-search answer: `now`, `t`, `id`, and `x`, `y`, `px` (colored pixels), or null;
  *  - `e` a tracker decision (a restart, an ignored blob, a birth, a death): see `TrackEvent`;
- *  - `n` a note: a seek or jump, or the moment the log was saved.
+ *  - `n` a note: a seek or jump, or the moment the log was saved;
+ *  - `z` the tracking zone (SPEC 5.2b) from here on: `[x1, y1, x2, y2]`, or null for none. `d` and
+ *    `b` records hold everything, so a replay has to apply it (`applyZone`).
  * It keeps the most recent `maxRecords`, dropping the oldest in blocks.
  */
+import { detectionsInZone, inZone } from '../game/trackingZone';
+import type { PatternBox } from '../game/patternBox';
 import type { Peak } from './peakDetector';
 import type { Track, TrackEvent, TrackStatus } from './trackManager';
 
@@ -30,6 +34,7 @@ export type LogRecord =
     }
   | ({ k: 'e' } & Record<string, number | string | boolean>)
   | { k: 'n'; t: number; what: string }
+  | { k: 'z'; t: number; zone: number[] | null }
   | {
       /** A peak (SPEC 3.1): apex time, when it was detected, where, and what scoring did with it. */
       k: 'p';
@@ -71,6 +76,8 @@ const round = (v: number, places = 0): number => {
 
 export class TrackLog {
   private records: LogRecord[] = [];
+  /** The zone last recorded, as JSON; undefined before the first. */
+  private lastZone: string | undefined;
 
   constructor(private readonly maxRecords = 120_000) {}
 
@@ -80,6 +87,7 @@ export class TrackLog {
 
   clear(): void {
     this.records = [];
+    this.lastZone = undefined;
   }
 
   /** The tracks after advancing to the frame at `tSec`. */
@@ -211,6 +219,15 @@ export class TrackLog {
     this.add({ k: 'n', t: round(tSec, 3), what });
   }
 
+  /** The tracking zone in force; recorded only when it changes. */
+  zone(tSec: number, zone: PatternBox | null): void {
+    const value = zone === null ? null : [zone.x1, zone.y1, zone.x2, zone.y2].map((v) => round(v));
+    const key = JSON.stringify(value);
+    if (key === this.lastZone) return;
+    this.lastZone = key;
+    this.add({ k: 'z', t: round(tSec, 3), zone: value });
+  }
+
   /** Everything as a plain object, ready for `JSON.stringify`. */
   toJSON(meta: TrackLogMeta): {
     format: string;
@@ -224,7 +241,50 @@ export class TrackLog {
   private add(record: LogRecord): void {
     this.records.push(record);
     if (this.records.length > this.maxRecords) {
-      this.records.splice(0, Math.ceil(this.maxRecords / 10));
+      const dropped = this.records.splice(0, Math.ceil(this.maxRecords / 10));
+      // The zone in force at the new start must survive, or a replay would begin without it.
+      const zone = dropped.reverse().find((r) => r.k === 'z');
+      if (zone !== undefined) this.records.unshift(zone);
     }
   }
+}
+
+/** The fields of a log record that the zone concerns (the replay tools type records loosely). */
+interface ZonedRecord {
+  k: string;
+  zone?: number[] | null;
+  boxes?: number[][];
+  cls?: number[];
+  x?: number | null;
+  y?: number | null;
+}
+
+/**
+ * The records as the tracker saw them live: boxes outside the zone in force are removed and blobs
+ * outside it read as not found. Same length and order as the input.
+ */
+export function applyZone<T extends { k: string }>(records: readonly T[]): T[] {
+  let zone: PatternBox | null = null;
+  return records.map((record) => {
+    const r = record as T & ZonedRecord;
+    if (r.k === 'z') {
+      const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = r.zone ?? [];
+      zone = r.zone ? { x1, y1, x2, y2 } : null;
+    } else if (zone !== null && r.k === 'd' && r.boxes !== undefined) {
+      const all = r.boxes.map((b, i) => ({
+        b,
+        i,
+        box: { x1: b[0] ?? 0, y1: b[1] ?? 0, x2: b[2] ?? 0, y2: b[3] ?? 0 },
+      }));
+      const kept = detectionsInZone(zone, all);
+      return {
+        ...r,
+        boxes: kept.map((k) => k.b),
+        ...(r.cls === undefined ? {} : { cls: kept.map((k) => r.cls?.[k.i] ?? 0) }),
+      };
+    } else if (zone !== null && r.k === 'b' && r.x != null && r.y != null) {
+      if (!inZone(zone, r.x, r.y)) return { ...r, x: null, y: null };
+    }
+    return r;
+  });
 }

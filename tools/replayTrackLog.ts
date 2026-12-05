@@ -19,6 +19,7 @@ import {
   peakOptionsForFrame,
   type PeakDetectorOptions,
 } from '../src/track/peakDetector';
+import { applyZone } from '../src/track/trackLog';
 import { TrackManager, trackerOptionsForFrame } from '../src/track/trackManager';
 
 type Rec =
@@ -47,7 +48,7 @@ function replay(peakOpts: PeakDetectorOptions): Found[] {
   const mgr = new TrackManager({ ...trackerOptionsForFrame(H) });
   const det = new PeakDetector({ ...peakOptionsForFrame(H), ...peakOpts });
   const out: Found[] = [];
-  for (const r of log.records) {
+  for (const r of applyZone(log.records)) {
     if (r.k === 'f') {
       const f = r as Extract<Rec, { k: 'f' }>;
       mgr.advance(f.t);

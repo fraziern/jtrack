@@ -4,6 +4,7 @@
  * cannot start or pull a track. Pure; unmirrored video pixels.
  */
 import type { PatternBox } from './patternBox';
+import type { TargetPair } from './targets';
 
 export interface ZoneMargins {
   /** Added left and right, in box widths. */
@@ -34,6 +35,34 @@ export function trackingZone(
     y1: box.y1 - margins.top * heightPx,
     y2: box.y2 + margins.bottom * heightPx,
   };
+}
+
+/** Room kept around a target circle's center, in radii: throws at it land around it, not only in it. */
+const targetReachRadii = 3;
+
+/**
+ * The zone the tracker listens in now, or null for everywhere: with the zone switched off
+ * (`margins` null), without a box, and in practice, where the juggler may be somewhere new and the
+ * throws define the next box. It stretches to take in the targets, which can be dragged away from
+ * the box: a throw at a target must not be ignored.
+ */
+export function activeZone(state: {
+  margins: ZoneMargins | null;
+  box: PatternBox | null;
+  practice: boolean;
+  targets: TargetPair | null;
+}): PatternBox | null {
+  const { margins, box, practice, targets } = state;
+  if (margins === null || box === null || practice) return null;
+  const zone = trackingZone(box, margins);
+  for (const c of targets === null ? [] : [targets.left, targets.right]) {
+    const reachPx = targetReachRadii * c.radiusPx;
+    zone.x1 = Math.min(zone.x1, c.xPx - reachPx);
+    zone.x2 = Math.max(zone.x2, c.xPx + reachPx);
+    zone.y1 = Math.min(zone.y1, c.yPx - reachPx);
+    zone.y2 = Math.max(zone.y2, c.yPx + reachPx);
+  }
+  return zone;
 }
 
 export function inZone(zone: PatternBox, xPx: number, yPx: number): boolean {

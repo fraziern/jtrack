@@ -286,14 +286,28 @@ function enterFrame(): void {
     state.boxes = draft.map((b) => ({ ...b }));
     state.status = 'draft';
   } else {
-    const { w, h } = videoSize();
-    state.boxes = carryOver(previousFrames(labels, t), t, w, h);
-    state.status = state.boxes.length > 0 ? 'suggested' : 'none';
-    if (el.modelAuto.checked) void suggestFromModel(false);
+    suggestBoxes(labels, t);
   }
   updateTimeUi();
   updateFrameUi();
   invalidate();
+}
+
+/**
+ * Fills a new frame with suggestions: the boxes carried over from the earlier frames and the
+ * model's, both only while the suggest box is ticked. Unticked, it starts empty: drawing the
+ * boxes is faster than fixing carried-over ones when the balls move far between frames.
+ */
+function suggestBoxes(labels: ClipLabels, t: number): void {
+  if (!el.modelAuto.checked) {
+    state.boxes = [];
+    state.status = 'none';
+    return;
+  }
+  const { w, h } = videoSize();
+  state.boxes = carryOver(previousFrames(labels, t), t, w, h);
+  state.status = state.boxes.length > 0 ? 'suggested' : 'none';
+  void suggestFromModel(false);
 }
 
 // --- model suggestions (SPEC 4.2: a trial model from training/train.py pre-boxes frames) --
@@ -400,7 +414,12 @@ async function suggestFromModel(force: boolean): Promise<void> {
   const editing = state.drag !== null && state.drag.kind !== 'pan';
   const stillHere = seq === suggestSeq && state.shownT === t && isPaused() && !state.busy;
   if (!stillHere || editing) return;
-  if (!force && state.status !== 'suggested' && state.status !== 'none') return;
+  if (
+    !force &&
+    (!el.modelAuto.checked || (state.status !== 'suggested' && state.status !== 'none'))
+  ) {
+    return;
+  }
   // Existing boxes keep their indices in the merge, so the selection stays valid.
   const usable = detected.filter(isUsableBox);
   const { w, h } = videoSize();
@@ -1001,6 +1020,16 @@ el.acceptButton.addEventListener('click', () => {
 });
 el.seekSlider.addEventListener('change', () => {
   void navigate(() => showTime(Number(el.seekSlider.value)));
+});
+// Ticking or unticking redoes the suggestions of the frame on screen, if it has no edits yet.
+el.modelAuto.addEventListener('change', () => {
+  const labels = state.labels;
+  if (state.busy || labels === null || state.shownT === null || !video.paused) return;
+  if (state.status !== 'suggested' && state.status !== 'none') return;
+  state.selected = null;
+  suggestBoxes(labels, state.shownT);
+  updateFrameUi();
+  invalidate();
 });
 el.clipSelect.addEventListener('change', () => {
   void openClip(el.clipSelect.value);

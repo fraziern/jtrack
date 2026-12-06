@@ -159,6 +159,7 @@ export class DetectionController {
       this.model = model;
       this.ready = ready;
       let status = `${ready.backend}${ready.gpu === null ? '' : ` (${ready.gpu})`} · ${model.id}`;
+      if (model.dir !== undefined) status += ' (trial)';
       if (model !== selected) status += ` (for ${selected.id})`;
       if (ready.fallbackReason !== null) {
         status += ' (fallback)';

@@ -15,6 +15,8 @@ export interface DetectorModel {
    * On WebGPU the input size barely changes the time, on WASM 320 is ~1.7x faster (SPEC 1.4).
    */
   wasmModelId?: string;
+  /** Folder of the .onnx file under the base URL; 'models' (public/models/) if unset. */
+  dir?: string;
 }
 
 /** Class order of the fine-tuned ball models (training/train.py writes it to ball-<S>.json). */
@@ -33,6 +35,17 @@ export const detectorModels: readonly DetectorModel[] = [
   { id: 'yolo11n-320', inputSizePx: 320, classes: 'coco' },
   { id: 'yolo11n-416', inputSizePx: 416, classes: 'coco' },
 ];
+
+/**
+ * The same models with the fine-tuned ones loaded from fixtures-private/models/, where
+ * training/train.py writes its latest, to try a retrain before shipping it. Only the dev server
+ * serves that folder.
+ */
+export function trialModels(models: readonly DetectorModel[]): DetectorModel[] {
+  return models.map((m) =>
+    m.classes === 'ballColors' ? { ...m, dir: 'fixtures-private/models' } : m,
+  );
+}
 
 /**
  * The menu's starting model (SPEC 1.4, decided 2026-12-01): ball-416, which runs ball-320 on
@@ -64,7 +77,7 @@ export function findModel(
 /** Same-origin URL, honoring Vite's base path so subpath deployments work. */
 export function modelUrl(baseUrl: string, model: DetectorModel): string {
   const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-  return `${base}models/${model.id}.onnx`;
+  return `${base}${model.dir ?? 'models'}/${model.id}.onnx`;
 }
 
 /** Class ids to keep for "balls only": COCO sports ball, or every class of a ball model. */

@@ -6,7 +6,7 @@ import { RoiClient } from './capture/roiClient';
 import { VideoFileSource } from './capture/videoFileSource';
 import { WorkerDetector } from './detect/workerDetector';
 import { DetectionController } from './ui/detectionController';
-import { detectorModels } from './detect/models';
+import { detectorModels, trialModels } from './detect/models';
 import { drawDetections } from './ui/detectionOverlay';
 import { drawTracks } from './ui/trackOverlay';
 import { drawFeedbackTrails } from './ui/feedbackTrail';
@@ -316,7 +316,10 @@ const detection = new DetectionController(
   },
   new WorkerDetector(),
   import.meta.env.BASE_URL,
-  detectorModels,
+  // Dev only: `?trialmodels` runs the ball models last trained (fixtures-private/models/).
+  import.meta.env.DEV && new URLSearchParams(location.search).has('trialmodels')
+    ? trialModels(detectorModels)
+    : detectorModels,
 );
 
 // Main-thread (JS) time spent per frame, incl. HUD writes. GPU work from drawImage is

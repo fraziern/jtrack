@@ -8,6 +8,7 @@ import {
   isBallClass,
   modelForBackend,
   modelUrl,
+  trialModels,
 } from './models';
 
 const coco = { id: 'yolo26n-320', inputSizePx: 320, classes: 'coco' } as const;
@@ -75,5 +76,14 @@ describe('models', () => {
       null,
     ]);
     expect(ballColorOf(coco, 32)).toBeNull();
+  });
+});
+
+describe('trialModels', () => {
+  it('loads only the ball models from fixtures-private/models/', () => {
+    const urls = trialModels(detectorModels).map((m) => modelUrl('/', m));
+    expect(urls).toContain('/fixtures-private/models/ball-416.onnx');
+    expect(urls).toContain('/fixtures-private/models/ball-320.onnx');
+    expect(urls).toContain('/models/yolo26n-416.onnx');
   });
 });

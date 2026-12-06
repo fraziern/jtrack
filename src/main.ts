@@ -287,6 +287,14 @@ hudToggle.addEventListener('change', () => {
   videoCanvas.draw(); // the tracker trails follow it
   persistSoon();
 });
+// The color search refines positions between detections; on washed-out balls it can mislead the
+// tracker (J1 clip: 94% of peaks found without it, 70% with), so it can be switched off.
+const colorSearchToggle = byId('color-search-toggle', HTMLInputElement);
+colorSearchToggle.checked = saved.colorSearch;
+colorSearchToggle.addEventListener('change', () => {
+  if (!colorSearchToggle.checked) roiClient.cancel(); // its answer would arrive after the switch
+  persistSoon();
+});
 /** Whether this key press is the one-letter shortcut `key`. */
 function isShortcut(e: KeyboardEvent, key: string): boolean {
   if (e.key.toLowerCase() !== key || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false;
@@ -470,6 +478,7 @@ function currentSettings(): Settings {
     drillSec: drillSec(),
     scoreMode: scoreModeNow(),
     hudVisible: hudToggle.checked,
+    colorSearch: colorSearchToggle.checked,
     source: lastSourceKind,
     boxVisible: boxToggle.checked,
     targetsVisible: targetsToggle.checked,
@@ -1105,7 +1114,7 @@ scheduler.onFrame((frame) => {
   trackLog.frame(frame.mediaTimeSec, tracker.tracks);
   const scored = scorePeaks(frame.mediaTimeSec);
   autoCorrectTargets(frame.mediaTimeSec);
-  if (roiEnabled && activeSource !== null && !roiClient.busy) {
+  if (roiEnabled && colorSearchToggle.checked && activeSource !== null && !roiClient.busy) {
     const regions = tracker.roiRequests();
     if (regions.length > 0) void roiClient.search(activeSource.video, frame.mediaTimeSec, regions);
   }
@@ -1274,9 +1283,11 @@ function updateHud(mediaTimeSec: number, frameIndex: number | null): void {
   hud.set('tracker', Number.isNaN(trackerMs.value) ? '–' : `${trackerMs.value.toFixed(2)} ms`);
   hud.set(
     'color search',
-    Number.isNaN(roiHitRate.value)
-      ? '–'
-      : `${(100 * roiHitRate.value).toFixed(0)}% found, ${roiWorkerMs.value.toFixed(1)} ms (worker)`,
+    !colorSearchToggle.checked
+      ? 'off'
+      : Number.isNaN(roiHitRate.value)
+        ? '–'
+        : `${(100 * roiHitRate.value).toFixed(0)}% found, ${roiWorkerMs.value.toFixed(1)} ms (worker)`,
   );
   hud.set(
     'ring error',

@@ -15,6 +15,7 @@ const full: Settings = {
   drillSec: 90,
   scoreMode: 'hits',
   hudVisible: true,
+  colorSearch: false,
   trailFadeSec: 45,
   autoCorrect: false,
 };
@@ -144,6 +145,15 @@ describe('settings', () => {
     delete old.hudVisible; // saved before the switch existed
     expect(parseSettings(JSON.stringify(old)).hudVisible).toBe(false);
     expect(parseSettings(serializeSettings(full)).hudVisible).toBe(true);
+  });
+
+  it('keeps the color search on unless it was switched off', () => {
+    expect(defaultSettings.colorSearch).toBe(true);
+    expect(parseSettings(JSON.stringify({ ...full, colorSearch: 'no' })).colorSearch).toBe(true);
+    const old: Partial<Settings> = { ...full };
+    delete old.colorSearch; // saved before the switch existed
+    expect(parseSettings(JSON.stringify(old)).colorSearch).toBe(true);
+    expect(parseSettings(serializeSettings(full)).colorSearch).toBe(false);
   });
 
   it('parsing does not change the shared defaults', () => {

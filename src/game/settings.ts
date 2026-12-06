@@ -53,6 +53,8 @@ export interface Settings {
   scoreMode: ScoreMode;
   /** The tracker HUD is shown (SPEC 6.2). */
   hudVisible: boolean;
+  /** The color search refines each ball's position between detections (SPEC 2.5); off, only the detector measures. */
+  colorSearch: boolean;
   /** How long a practice dot stays, in seconds (SPEC 5.2). */
   trailFadeSec: number;
   /** The targets are shifted to fit the throws early in each run (SPEC 5.9). */
@@ -73,6 +75,7 @@ export const defaultSettings: Settings = {
   drillSec: defaultDrillSec,
   scoreMode: 'points',
   hudVisible: false,
+  colorSearch: true,
   trailFadeSec: defaultFadeSec,
   autoCorrect: true,
 };
@@ -136,6 +139,7 @@ export function parseSettings(text: string | null): Settings {
     drillSec: parseDrillSec(raw.drillSec),
     scoreMode: isScoreMode(raw.scoreMode) ? raw.scoreMode : defaultSettings.scoreMode,
     hudVisible: raw.hudVisible === true,
+    colorSearch: raw.colorSearch !== false,
     trailFadeSec: finite(raw.trailFadeSec) ? clampFadeSec(raw.trailFadeSec) : defaultFadeSec,
     autoCorrect: raw.autoCorrect !== false,
   };

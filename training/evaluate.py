@@ -2,8 +2,10 @@
 
 Each model finds balls in every labeled frame of each clip, scored as in
 experiments/detector_inputs.py: score >= 0.25, IoU >= 0.5, one box per ball whatever its
-class. Prints recall, precision, center error and color accuracy per clip and model, and
-writes them to fixtures-private/runs/eval-<name>.json. Pretrained COCO models are limited
+class. Prints per clip and model the detection scores (recall, precision, center error,
+colors ignored) and, apart from them, color naming over the balls labeled red, green or
+blue (per color: found, named right, and what they were called), and writes both to
+fixtures-private/runs/eval-<name>.json. Pretrained COCO models are limited
 to "sports ball", the class the app uses before fine-tuning.
 
     python training/evaluate.py --clip A2=_A2_ --clip G3=_G3_ \\
@@ -43,6 +45,64 @@ def is_coco(names: dict[int, str]) -> bool:
     return names.get(COCO_SPORTS_BALL) == "sports ball"
 
 
+def color_summary(confusion: list[list[int]]) -> dict:
+    """Color naming apart from detection, over balls labeled red, green or blue.
+
+    `confusion` is detector_inputs.evaluate()'s: a row per labeled class, a column per
+    predicted class, then missed. Balls labeled 'unknown' have no true color, so they count
+    toward detection only. found_acc: of the balls found, the share named right;
+    right_recall: of all the balls, the share both found and named right.
+    """
+    columns = [*di.COLOR_CLASSES, "missed"]
+    per_color = {}
+    for i, name in enumerate(di.COLOR_CLASSES):
+        if name == "unknown":
+            continue
+        row = dict(zip(columns, confusion[i]))
+        labeled = sum(row.values())
+        found = labeled - row["missed"]
+        per_color[name] = {
+            "labeled": labeled,
+            "found": found,
+            "right": row[name],
+            "recall": found / labeled if labeled else None,
+            "found_acc": row[name] / found if found else None,
+            "right_recall": row[name] / labeled if labeled else None,
+            "called": row,
+        }
+    labeled, found, right = (sum(c[k] for c in per_color.values()) for k in ("labeled", "found", "right"))
+    return {
+        "labeled": labeled,
+        "found": found,
+        "right": right,
+        "recall": found / labeled if labeled else None,
+        "found_acc": right / found if found else None,
+        "right_recall": right / labeled if labeled else None,
+        "per_color": per_color,
+    }
+
+
+def share(value: float | None) -> str:
+    return "–" if value is None else f"{value:.3f}"
+
+
+def color_lines(summary: dict) -> list[str]:
+    """The per-color table printed under a color model's detection line."""
+    lines = [
+        f"    color    labeled  found  named right  of found  of labeled | called: "
+        f"{'  '.join(di.COLOR_CLASSES)}"
+    ]
+    for name, c in [*summary["per_color"].items(), ("all", summary)]:
+        line = (
+            f"    {name:7} {c['labeled']:8} {c['found']:6} {c['right']:12}  "
+            f"{share(c['found_acc']):>8}  {share(c['right_recall']):>10}"
+        )
+        if "called" in c:
+            line += " | " + "  ".join(f"{c['called'][k]:{len(k)}}" for k in di.COLOR_CLASSES)
+        lines.append(line)
+    return lines
+
+
 def pair(text: str) -> tuple[str, str]:
     name, sep, value = text.partition("=")
     if not sep or not name or not value:
@@ -78,10 +138,14 @@ def main() -> int:
         balls = sum(len(s["truth"]) for s in samples)
         for model_name, model in models.items():
             r = di.evaluate(model, samples, args.imgsz, args.device)
+            confusion = r.pop("confusion")
             if isinstance(model, SportsBallOnly):
                 r["color_acc"] = None  # its class ids aren't colors
+                r["color"] = None
+            else:
+                r["color"] = color_summary(confusion)
             results[f"{clip_name} | {model_name}"] = {"frames": len(samples), "balls": balls, **r}
-            color = "–" if r["color_acc"] is None else f"{r['color_acc']:.3f}"
+            color = share(r["color"]["found_acc"] if r["color"] else None)
             print(
                 f"{clip_name:14} {len(samples):3} frames {balls:3} balls | {model_name:24} "
                 f"recall {r['recall']:.3f}  precision {r['precision']:.3f}  "
@@ -89,6 +153,8 @@ def main() -> int:
                 f"color {color}",
                 flush=True,
             )
+            if r["color"]:
+                print("\n".join(color_lines(r["color"])), flush=True)
     out = di.FIXTURES / "runs" / f"eval-{args.name}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(results, indent=1), encoding="utf-8")

@@ -208,6 +208,8 @@ def val_samples(variant: str, val: list[str], shift: tuple[int, int] = (0, 0), c
 def evaluate(model, samples: list[dict], imgsz: int, device) -> dict:
     tp = fp = fn = same_color = cut_off = 0
     ious, center_errs, ms = [], [], []
+    # confusion[labeled class][predicted class]; the extra last column counts missed balls.
+    confusion = [[0] * (len(COLOR_CLASSES) + 1) for _ in COLOR_CLASSES]
     for sample in samples:
         truth = sample["truth"]
         result = model.predict(sample["image"], imgsz=imgsz, conf=0.25, device=device, agnostic_nms=True, verbose=False)[0]
@@ -241,6 +243,10 @@ def evaluate(model, samples: list[dict], imgsz: int, device) -> dict:
             ious.append(best_iou)
             center_errs.append(math.hypot((p["x1"] + p["x2"] - t["x1"] - t["x2"]) / 2, (p["y1"] + p["y2"] - t["y1"] - t["y2"]) / 2))
             same_color += p["cls"] == t["cls"]
+            if p["cls"] < len(COLOR_CLASSES):  # not a COCO model's class id
+                confusion[t["cls"]][p["cls"]] += 1
+        for j in unmatched:
+            confusion[truth[j]["cls"]][-1] += 1
         fn += len(unmatched) + sample["dropped"]
         cut_off += sample["dropped"]
     recall = tp / (tp + fn) if tp + fn else 0.0
@@ -253,6 +259,7 @@ def evaluate(model, samples: list[dict], imgsz: int, device) -> dict:
         "mean_iou": statistics.fmean(ious) if ious else 0.0,
         "center_err_px": statistics.median(center_errs) if center_errs else 0.0,
         "color_acc": same_color / tp if tp else 0.0,
+        "confusion": confusion,  # meaningful only for color classes
         "model_ms": statistics.median(ms[1:]) if len(ms) > 1 else 0.0,
     }
 

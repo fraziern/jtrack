@@ -86,7 +86,7 @@ Options: `--epochs`, `--patience`, `--imgsz` (train and export size), `--batch`,
 <python> training/evaluate.py --name 4.3   --clip A2=_A2_ --clip G1-farther=_G1_lights-on_01 --clip G1-closer=_G1_lights-on_02 --clip G2=_G2_ --clip G3=_G3_   --model pretrained=training/weights/yolo26n.pt   --model a-e=fixtures-private/runs/ball-color/weights/best.pt   --model h1=fixtures-private/runs/ball-color-h1/weights/best.pt   --model h1-g4=fixtures-private/runs/ball-color-h1-g4/weights/best.pt
 ```
 
-Scores each model on every labeled frame of each clip (score ≥ 0.25, IoU ≥ 0.5, one box per ball whatever its class; the same scoring as `experiments/detector_inputs.py`) and writes `fixtures-private/runs/eval-<name>.json`; the table below is `eval-4.3.json` from this command (runs `ball-color`, `ball-color-h1`, `ball-color-h1-g4`). A COCO-pretrained model is held to its `sports ball` class.
+Scores each model on every labeled frame of each clip (score ≥ 0.25, IoU ≥ 0.5, one box per ball whatever its class; the same scoring as `experiments/detector_inputs.py`) and writes `fixtures-private/runs/eval-<name>.json`; the table below is `eval-4.3.json` from this command (runs `ball-color`, `ball-color-h1`, `ball-color-h1-g4`). A COCO-pretrained model is held to its `sports ball` class. Recall and precision ignore color; for a color model a table under each line (and `color` in the JSON) scores naming separately, over the balls labeled red, green or blue: how many were found, the share named right of those found and of all labeled, and what each color was called. Balls labeled `unknown` count toward detection only.
 
 **Results (2026-12-01).** Recall / precision, at 416. A2 is the val clip; G1–G3 are test-only (never trained on or used to pick a checkpoint), filmed on the Insta360 Link in another room, while training was the phone in the A–E room plus H1 and G4 below.
 
@@ -121,6 +121,16 @@ G3's false boxes drop from 6 to 0 (416) and from 3 to 0 (320) with no recall los
 | G1 closer  | 0.069 / 1.000  | 0.986 / 0.947      | 0.056 / 1.000  | 0.972 / 0.986      |
 | G2         | 0.000 / –      | 1.000 / 1.000      | 0.000 / –      | 1.000 / 1.000      |
 | G3         | 0.000 / –      | 1.000 / 1.000      | 0.000 / –      | 1.000 / 1.000      |
+
+**Overcast outdoors (J1, 2026-12-05).** Two phone clips against a brick wall, LEDs on. `_02` (76 frames) was added to training (`runs/ball-color-j1`, `runs/ball-color-j1-320`) and `_01` (51 frames, labeled without model suggestions) is test-only, so **add `--exclude _J1_overcast_01` to the build commands above**. Shipped (F1) → J1 models on `_01`:
+
+| `_01`                 | 416           | 320           |
+| --------------------- | ------------- | ------------- |
+| Recall                | 0.797 → 0.987 | 0.876 → 0.980 |
+| Precision             | 0.792 → 0.744 | 0.705 → 0.987 |
+| Color, of balls found | 0.566 → 0.987 | 0.761 → 0.980 |
+
+51 of the 416 model's 52 false boxes are the end of a downspout, which is not in `_02`'s framing. Indoors (A2, G1–G3) most scores are unchanged; the drops are G1 closer (416 recall 0.986 → 0.944, 320 precision 0.986 → 0.908) and 320 color on A2 (0.990 → 0.970) and G1 farther (1.000 → 0.981). Both J1 clips share one place and session, so this says little about other outdoor scenes. The J1 models are not shipped.
 
 ## Licenses
 

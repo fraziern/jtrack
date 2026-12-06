@@ -32,18 +32,19 @@ The detailed dashboard covers the latest round, so look it over before closing i
 
 ## Known limitations
 
-These come from our own test clips, all filmed with one make of LED balls, on a phone and a webcam, in a few places (details in [training/README.md](training/README.md)). Treat them as what we have measured so far, not a full list.
+These come from our own test clips, all filmed with one make of LED balls, on a phone and a webcam, in a few places (details in [training/README.md](training/README.md)). Treat them as what we have measured so far, not a full list. Indoor use comes first: the default models are the ones that did best indoors.
 
-- **Dull, overcast light outdoors.** The included models were trained on indoor footage. On an overcast outdoor test clip the `ball-416` model found 80% of the balls and named the right color for 57% of those; `ball-320` found 88% and named 76% right. In flat light the LEDs wash out to white with only a colored rim, and the model often calls them "unknown" or the wrong color. The indoor test clips find 90–100% of the balls, with the right color for 99–100% of the balls found.
-- **Things that look like a ball.** On that outdoor clip a bald head was boxed as a ball (in 33% of sampled frames with `ball-416`, nearly all with `ball-320`). Pale skin (empty hands) and a light patch of clothing have done the same.
-- **Low, quick throws.** The app scores each throw at its peak, and on a clip where the balls looked small and the throws rose only about 300 px (balls about 40 px wide in a 1080p frame), it found 70% of the peaks, against 100% on our best indoor clip. When a ball is just thrown the tracker is slow to settle on its speed, so a short flight can end before there is enough of it to fit.
-- **Small balls in the picture.** The smallest balls we tested (about 35 px wide in 1080p) were found 90% of the time, the lowest of the indoor clips. We have too few clips to say whether the size is the cause.
+- **Dull, overcast light outdoors.** The default models were trained on indoor footage. On an overcast outdoor test clip `ball-416` found 80% of the balls and named the right color for 57% of those; `ball-320` found 88% and named 76% right. In flat light the LEDs wash out to white with only a colored rim. For that light, choose **ball-outdoor-416** in the Detector menu (it runs `ball-outdoor-320` on WASM): trained with one overcast outdoor wall added, it found 99% of the balls and named 99% right on a held-out clip from that wall, and `ball-outdoor-320` found 98% and named 98% right. It is slightly worse on a few indoor clips (a close-up one, for instance), so it is not the default; other outdoor scenes are untested, and expect weaker results there.
+- **The color search in flat light.** The color search that refines each ball's position between detections can mislead the tracker when the balls are washed out: on that clip the app found 70% of the throw peaks with it on and 94% with the **Color search** switch (settings drawer, Detection) off. Indoors, leave it on.
+- **Things that look like a ball.** On the outdoor clip the default `ball-416` boxed a bald head in a third of the sampled frames (`ball-320`: nearly all), and pale hands and a light patch of clothing have fooled earlier models. `ball-outdoor-416` does not on our clips, but boxes the end of a white downspout in every frame that shows it (the tracker did not start a track on it in our live run). Similar objects may fool any of them.
+- **Low, quick throws.** The app scores each throw at its peak, and on a clip where the balls looked small and the throws rose only about 300 px (balls about 40 px wide in a 1080p frame), it found 70% of the peaks with the color search on and 94% off, against 100% on two of our indoor clips (86% on a third). When a ball is just thrown the tracker is slow to settle on its speed, so a short flight can end before there is enough of it to fit.
+- **Small balls.** The smallest balls we tested (about 35 px wide in 1080p) were found 91% of the time, the lowest of the indoor clips; we have too few clips to say whether the size is the cause.
 - **Other balls and cameras.** Other makes of LED ball, other colors, more than three balls and flashing LEDs have not been tested.
 
 ## Requirements
 
 - Desktop **Chrome or Edge**. A GPU with WebGPU support is strongly recommended; without it the app falls back to a much slower mode.
-- **LED juggling balls** in red, green and blue. The detector was trained on one set of balls in a few indoor rooms, so other balls and setups may track less well.
+- **LED juggling balls** in red, green and blue. The detector was trained on one set of balls in a few indoor rooms (and, for the outdoor model, one outdoor wall), so other balls and setups may track less well.
 - A webcam (60 fps is best) or video clips of your juggling.
 - To install from source: [Node.js](https://nodejs.org/) 22.18 or newer, and git.
 

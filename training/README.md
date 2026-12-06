@@ -130,7 +130,29 @@ G3's false boxes drop from 6 to 0 (416) and from 3 to 0 (320) with no recall los
 | Precision             | 0.792 → 0.744 | 0.705 → 0.987 |
 | Color, of balls found | 0.566 → 0.987 | 0.761 → 0.980 |
 
-51 of the 416 model's 52 false boxes are the end of a downspout, which is not in `_02`'s framing. Indoors (A2, G1–G3) most scores are unchanged; the drops are G1 closer (416 recall 0.986 → 0.944, 320 precision 0.986 → 0.908) and 320 color on A2 (0.990 → 0.970) and G1 farther (1.000 → 0.981). Both J1 clips share one place and session, so this says little about other outdoor scenes. The J1 models are not shipped.
+51 of the 416 model's 52 false boxes are the end of a downspout, which is not in `_02`'s framing. Indoors (A2, G1–G3) most scores are unchanged; the drops are G1 closer (416 recall 0.986 → 0.944, 320 precision 0.986 → 0.908) and 320 color on A2 (0.990 → 0.970) and G1 farther (1.000 → 0.981). Both J1 clips share one place and session, so this says little about other outdoor scenes. **The J1 models are an alternative, `ball-outdoor-416` and `ball-outdoor-320` in `public/models/` (2026-12-06, user decision, SPEC D14):** the default stays the F1 models, since indoor performance comes first and the J1 models lose a little on some indoor clips. Recall / precision, F1 models → J1 models, with the right color of the balls found in brackets, at each model's own size (K1 is a second indoor clip, labeled without model suggestions as test-only, `--exclude _K1_`):
+
+| Clip        | 416 F1 → J1                                   | 320 F1 → J1                                   |
+| ----------- | --------------------------------------------- | --------------------------------------------- |
+| A2 (val)    | 0.898 / 0.980 → 0.907 / 0.990 (0.990 → 0.990) | 0.917 / 0.990 → 0.917 / 0.990 (0.990 → 0.970) |
+| G1 farther  | 1.000 / 1.000 → same (1.000 → 1.000)          | 1.000 / 0.991 → 1.000 / 1.000 (1.000 → 0.981) |
+| G1 closer   | 0.986 / 0.947 → 0.944 / 0.986 (1.000 → 1.000) | 0.972 / 0.986 → 0.958 / 0.908 (1.000 → 1.000) |
+| G2          | 1.000 / 1.000 → same (1.000 → 1.000)          | 1.000 / 1.000 → same (1.000 → 1.000)          |
+| G3          | 1.000 / 1.000 → same (1.000 → 1.000)          | 1.000 / 1.000 → 1.000 / 1.000 (1.000 → 1.000) |
+| J1 `_01`    | 0.797 / 0.792 → 0.987 / 0.744 (0.566 → 0.987) | 0.876 / 0.705 → 0.980 / 0.987 (0.761 → 0.980) |
+| K1 (indoor) | 0.993 / 0.993 → 0.993 / 1.000 (0.980 → 0.993) | 0.980 / 0.993 → 0.987 / 1.000 (1.000 → 1.000) |
+
+The J1 `_01` precision of 0.744 at 416 is the end of a downspout boxed as a green ball in every frame that shows it (51 of 52 false boxes); without those it is 0.99. The regressions are small counts: G1 closer 416 misses 4 of 72 balls (was 1), and 320 has 7 false boxes (was 1).
+
+**Throw peaks (live logs, `eval:peaks`, user runs 2026-12-06).** Peaks matched of 50 marks, J1 `_01` overcast and K1 indoor; the full table and the experiments that did not help are in SPEC 3.9.
+
+| Setup                           | J1 overcast | K1 indoor |
+| ------------------------------- | ----------- | --------- |
+| Shipped F1 `ball-416`           | 17          | 50        |
+| J1 `ball-416`                   | 35          | 50        |
+| J1 `ball-416`, color search off | 47          | 49        |
+
+Peak scores are only stored in each run's own track log (saved to your Downloads folder by **Save track log**) and in `fixtures-private/eval/peaks-<clip>.json`, which holds the last saved run per clip, not a history.
 
 ## Licenses
 

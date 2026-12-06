@@ -36,7 +36,7 @@ Use **desktop Chrome or Edge**. Firefox runs, but at about half the frame rate o
 
 ## Detector
 
-The detector (settings drawer) runs a YOLO model in your browser on WebGPU, falling back to WASM. The default, `ball-416`, is fine-tuned for red, green and blue LED balls (it runs as `ball-320` on WASM, which is faster there). The other models in the menu are pretrained on general objects, don’t detect LED balls well, and have to be [exported first](development.md#models).
+The detector (settings drawer) runs a YOLO model in your browser on WebGPU, falling back to WASM. The default, `ball-416`, is fine-tuned for red, green and blue LED balls (it runs as `ball-320` on WASM, which is faster there). **`ball-outdoor-416`** (running `ball-outdoor-320` on WASM) is the same with an overcast outdoor wall added to its training: choose it in dull outdoor light, where the default often misses the washed-out balls or names the wrong color; it is a little worse on some indoor clips, so it is not the default. The other models in the menu are pretrained on general objects, don’t detect LED balls well, and have to be [exported first](development.md#models).
 
 **Laptops with two GPUs:** Chrome on Windows ignores the app’s request for the high-performance GPU. When the HUD’s GPU looks integrated (Intel other than Arc, or AMD `gcn-5`), the `detector` line adds a hint. Fix it once by setting the browser to _High performance_ in Windows Settings → System → Display → Graphics (or enabling `chrome://flags/#force-high-performance-gpu`) and restarting it.
 

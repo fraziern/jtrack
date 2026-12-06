@@ -30,6 +30,14 @@ export const ballColorNames = ['red', 'green', 'blue', 'unknown'] as const;
 export const detectorModels: readonly DetectorModel[] = [
   { id: 'ball-416', inputSizePx: 416, classes: 'ballColors', wasmModelId: 'ball-320' },
   { id: 'ball-320', inputSizePx: 320, classes: 'ballColors' },
+  // The alternative for dull outdoor light (SPEC D14): never the default, since indoor use comes first.
+  {
+    id: 'ball-outdoor-416',
+    inputSizePx: 416,
+    classes: 'ballColors',
+    wasmModelId: 'ball-outdoor-320',
+  },
+  { id: 'ball-outdoor-320', inputSizePx: 320, classes: 'ballColors' },
   { id: 'yolo26n-320', inputSizePx: 320, classes: 'coco' },
   { id: 'yolo26n-416', inputSizePx: 416, classes: 'coco' },
   { id: 'yolo11n-320', inputSizePx: 320, classes: 'coco' },

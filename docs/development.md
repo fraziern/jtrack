@@ -36,7 +36,7 @@ npm run format     # apply Prettier
 
 ## Models
 
-The fine-tuned ball models (`ball-416`, `ball-320`) are committed in `public/models/`; their weights are published, the footage they were trained on is not. The pretrained models aren't committed (about 10 MB each). To add them to the Detector menu:
+The fine-tuned ball models (`ball-416`, `ball-320`, and the outdoor alternative `ball-outdoor-416`, `ball-outdoor-320`) are committed in `public/models/`; their weights are published, the footage they were trained on is not. The pretrained models aren't committed (about 10 MB each). To add them to the Detector menu:
 
 ```bash
 python -m pip install -r training/requirements.txt

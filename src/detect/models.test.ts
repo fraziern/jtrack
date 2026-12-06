@@ -37,6 +37,8 @@ describe('models', () => {
     expect(detectorModels.map((m) => `${m.id}:${String(m.inputSizePx)}`)).toEqual([
       'ball-416:416',
       'ball-320:320',
+      'ball-outdoor-416:416',
+      'ball-outdoor-320:320',
       'yolo26n-320:320',
       'yolo26n-416:416',
       'yolo11n-320:320',
@@ -76,6 +78,17 @@ describe('models', () => {
       null,
     ]);
     expect(ballColorOf(coco, 32)).toBeNull();
+  });
+});
+
+describe('the outdoor models', () => {
+  it('are offered but are not the default, and run their own 320 on WASM', () => {
+    expect(defaultModelId()).toBe('ball-416');
+    const outdoor = findModel('ball-outdoor-416');
+    expect(outdoor?.classes).toBe('ballColors');
+    if (outdoor === undefined) return;
+    expect(modelForBackend(outdoor, 'wasm', detectorModels).id).toBe('ball-outdoor-320');
+    expect(modelUrl('/', outdoor)).toBe('/models/ball-outdoor-416.onnx');
   });
 });
 

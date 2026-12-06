@@ -192,6 +192,8 @@ describe('DetectionController', () => {
       'off',
       'ball-416',
       'ball-320',
+      'ball-outdoor-416',
+      'ball-outdoor-320',
       'yolo26n-320',
       'yolo26n-416',
       'yolo11n-320',

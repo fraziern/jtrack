@@ -30,6 +30,16 @@ When a round ends, a full-screen dashboard breaks it down:
 
 The detailed dashboard covers the latest round, so look it over before closing it. Totals for every round are kept in **Round history**, with a points chart and your recent trend.
 
+## Known limitations
+
+These come from our own test clips, all filmed with one make of LED balls, on a phone and a webcam, in a few places (details in [training/README.md](training/README.md)). Treat them as what we have measured so far, not a full list.
+
+- **Dull, overcast light outdoors.** The included models were trained on indoor footage. On an overcast outdoor test clip the `ball-416` model found 80% of the balls and named the right color for 57% of those; `ball-320` found 88% and named 76% right. In flat light the LEDs wash out to white with only a colored rim, and the model often calls them "unknown" or the wrong color. The indoor test clips find 90–100% of the balls, with the right color for 99–100% of the balls found.
+- **Things that look like a ball.** On that outdoor clip a bald head was boxed as a ball (in 33% of sampled frames with `ball-416`, nearly all with `ball-320`). Pale skin (empty hands) and a light patch of clothing have done the same.
+- **Low, quick throws.** The app scores each throw at its peak, and on a clip where the balls looked small and the throws rose only about 300 px (balls about 40 px wide in a 1080p frame), it found 70% of the peaks, against 100% on our best indoor clip. When a ball is just thrown the tracker is slow to settle on its speed, so a short flight can end before there is enough of it to fit.
+- **Small balls in the picture.** The smallest balls we tested (about 35 px wide in 1080p) were found 90% of the time, the lowest of the indoor clips. We have too few clips to say whether the size is the cause.
+- **Other balls and cameras.** Other makes of LED ball, other colors, more than three balls and flashing LEDs have not been tested.
+
 ## Requirements
 
 - Desktop **Chrome or Edge**. A GPU with WebGPU support is strongly recommended; without it the app falls back to a much slower mode.
@@ -55,7 +65,7 @@ To host it for others, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Quick start
 
-1. **Pick a source:** move the mouse to open the settings drawer, then choose **Camera** in the Source menu and allow access. Or open a video file (or drop one on the page).
+1. **Pick a source:** move the mouse to the left edge of the window to open the settings drawer, then choose **Camera** in the Source menu and allow access. Or open a video file (or drop one on the page).
 2. **Practice:** on first launch the app is in Practice mode (otherwise press **P**). Juggle for a bit; each throw's peak leaves a dot.
 3. **Set targets:** click **Suggest targets** (it needs at least 4 dots). Drag a circle to move both, drag its edge to resize, or Shift-drag to shift them sideways or up and down together.
 4. **Play:** click **Start** (or click the video). After a 5-second countdown, throw so that each ball peaks inside a target. The score is at the top right.

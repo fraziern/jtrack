@@ -1,62 +1,86 @@
+import { nearEdges } from './edgeZone';
 import { IdleReveal } from './idleReveal';
 
 export interface ChromeElements {
-  /** The video stage: the cursor hides over it while the controls are away. */
+  /** The video stage: the cursor hides over it while the mouse is still. */
   stage: HTMLElement;
   drawer: HTMLElement;
   transport: HTMLElement;
 }
 
 /**
- * Slides the settings drawer and the playback bar in when the mouse moves and out after it has
- * been still (SPEC 6.1). A drag on the canvas does not summon them. The drawer stays while the
- * pointer is over it or a menu in it has focus, so an open menu is not pulled away; focus from a
- * click is let go once the menu has been used or the pointer is outside again.
+ * Slides the settings drawer in when the mouse moves near the left edge, and the playback bar in
+ * when it moves near the bottom edge (SPEC 6.1); each slides out after the mouse has been still.
+ * A drag on the canvas does not summon them. A panel stays while the pointer is over it or a menu
+ * in it has focus, so an open menu is not pulled away; focus from a click is let go once the menu
+ * has been used or the pointer is outside again. Tab brings both up, for keyboard users; a touch
+ * on an edge strip does, for screens without a mouse.
  */
 export class ChromeReveal {
-  private readonly reveal = new IdleReveal();
+  private readonly drawerReveal = new IdleReveal();
+  private readonly transportReveal = new IdleReveal();
+  /** The cursor over the stage: shown for a while after any mouse movement. */
+  private readonly cursorReveal = new IdleReveal();
   private timer: number | null = null;
-  private lastShown: boolean | null = null;
+  private lastDrawer: boolean | null = null;
+  private lastTransport: boolean | null = null;
+  private lastIdle: boolean | null = null;
 
   constructor(private readonly els: ChromeElements) {}
 
   start(): void {
     const { drawer, transport } = this.els;
-    const poke = (): void => {
-      this.reveal.poke(performance.now());
-      this.update();
+    const pokeEdges = (e: PointerEvent): void => {
+      const near = nearEdges(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+      const nowMs = performance.now();
+      if (near.left) this.drawerReveal.poke(nowMs);
+      if (near.bottom) this.transportReveal.poke(nowMs);
     };
     // Only a free mouse: moving with a button down is a drag on the canvas or a slider.
     window.addEventListener('pointermove', (e) => {
-      if (e.buttons === 0) poke();
+      if (e.buttons !== 0) return;
+      this.cursorReveal.poke(performance.now());
+      pokeEdges(e);
+      this.update();
+    });
+    // A touch has no hover: a press in an edge strip brings that edge's controls in.
+    window.addEventListener('pointerdown', (e) => {
+      this.cursorReveal.poke(performance.now()); // keep the cursor from vanishing under a drag
+      if (e.pointerType !== 'mouse') pokeEdges(e);
+      this.update();
     });
     // Only Tab brings the controls up (a keyboard user's way in); other keys, like H, leave them be.
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab') poke();
+      if (e.key !== 'Tab') return;
+      const nowMs = performance.now();
+      this.drawerReveal.poke(nowMs);
+      this.transportReveal.poke(nowMs);
+      this.cursorReveal.poke(nowMs);
+      this.update();
     });
-    // A press on the canvas starts a drag: keep the cursor from vanishing under it.
-    window.addEventListener('pointerdown', poke);
-    for (const el of [drawer, transport]) {
+    const panels = [
+      { el: drawer, reveal: this.drawerReveal },
+      { el: transport, reveal: this.transportReveal },
+    ];
+    for (const { el, reveal } of panels) {
       let over = false;
       el.addEventListener('pointerenter', () => {
-        if (!over) this.reveal.hold();
+        if (!over) reveal.hold();
         over = true;
       });
       el.addEventListener('pointerleave', () => {
-        if (over) this.reveal.release(performance.now());
+        if (over) reveal.release(performance.now());
         over = false;
       });
-    }
-    // A focused control (a menu, a switch reached by Tab) keeps the controls up until focus leaves.
-    for (const el of [drawer, transport]) {
+      // A focused control (a menu, a switch reached by Tab) keeps its panel up until focus leaves.
       let focused = false;
       el.addEventListener('focusin', () => {
-        if (!focused) this.reveal.hold();
+        if (!focused) reveal.hold();
         focused = true;
       });
       el.addEventListener('focusout', (e) => {
         if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
-        if (focused) this.reveal.release(performance.now());
+        if (focused) reveal.release(performance.now());
         focused = false;
       });
     }
@@ -84,7 +108,7 @@ export class ChromeReveal {
     this.timer = window.setInterval(() => {
       this.update();
     }, 150);
-    poke(); // show them once at load, so a new user sees where the settings are
+    this.update();
   }
 
   stop(): void {
@@ -93,16 +117,26 @@ export class ChromeReveal {
   }
 
   private update(): void {
-    const shown = this.reveal.visible(performance.now());
-    if (shown === this.lastShown) return;
-    this.lastShown = shown;
+    const nowMs = performance.now();
+    const drawerShown = this.drawerReveal.visible(nowMs);
+    const transportShown = this.transportReveal.visible(nowMs);
+    const idle = !this.cursorReveal.visible(nowMs) && !drawerShown && !transportShown;
     const { stage, drawer, transport } = this.els;
-    drawer.classList.toggle('shown', shown);
-    transport.classList.toggle('shown', shown);
-    document.body.classList.toggle('drawer-shown', shown);
-    // Hidden controls are out of the Tab order (the CSS delays this until the slide ends).
-    drawer.inert = !shown;
-    transport.inert = !shown;
-    stage.classList.toggle('idle', !shown);
+    if (drawerShown !== this.lastDrawer) {
+      this.lastDrawer = drawerShown;
+      drawer.classList.toggle('shown', drawerShown);
+      document.body.classList.toggle('drawer-shown', drawerShown);
+      // Hidden controls are out of the Tab order (the CSS delays this until the slide ends).
+      drawer.inert = !drawerShown;
+    }
+    if (transportShown !== this.lastTransport) {
+      this.lastTransport = transportShown;
+      transport.classList.toggle('shown', transportShown);
+      transport.inert = !transportShown;
+    }
+    if (idle !== this.lastIdle) {
+      this.lastIdle = idle;
+      stage.classList.toggle('idle', idle);
+    }
   }
 }

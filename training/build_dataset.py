@@ -16,7 +16,7 @@ Everything stays in fixtures-private/ (SPEC D12).
 The classes are the labeler's ball identities (SPEC 4.3: the model names each ball's color,
 so tracking gets identity from the detector); --classes ball writes one class instead.
 
-    python training/build_dataset.py --val A2 --exclude _G1_ --exclude _G2_ --exclude _G3_ --exclude _H1_lights-dim_02 --preview 12
+    python training/build_dataset.py --val A2 --preview 12
     python training/build_dataset.py --val A2 --classes ball
 """
 
@@ -31,8 +31,10 @@ from pathlib import Path
 
 import cv2
 
-REPO = Path(__file__).resolve().parent.parent
-FIXTURES = REPO / "fixtures-private"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixtures import FIXTURES, test_clip_names  # noqa: E402
+
+REPO = FIXTURES.parent
 # Same order as ballIds in src/labeler/labels.ts; train.py records the names with the model.
 COLOR_CLASSES = ["red", "green", "blue", "unknown"]
 BALL_COLORS_BGR = {
@@ -120,6 +122,9 @@ def main() -> int:
 
     # Check before deleting the old dataset.
     clips = [json.loads(f.read_text(encoding="utf-8"))["clip"] for f in label_files]
+    # Clips in fixtures-private/test/ are test-only; --exclude adds ad hoc ones.
+    test_only = [n for n in test_clip_names() if n in clips]
+    args.exclude = [*args.exclude, *test_only]
     error, notes = check_split(clips, args.val, args.exclude)
     if error:
         print(error, file=sys.stderr)

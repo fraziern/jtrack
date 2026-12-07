@@ -116,10 +116,11 @@ export function parseLabels(json: unknown): ClipLabels {
 export type FrameCounts = ReadonlyMap<string, number | null>;
 
 /** Clip menu text: the clip's frame count when it has any, "?" when it's unknown. */
-export function clipOptionText(clip: string, counts: FrameCounts): string {
+export function clipOptionText(clip: string, counts: FrameCounts, isTest = false): string {
   const n = counts.get(clip);
-  if (n === null) return `${clip} (?)`;
-  return n === undefined || n === 0 ? clip : `${clip} (${String(n)})`;
+  const tag = isTest ? ' [test]' : '';
+  if (n === null) return `${clip}${tag} (?)`;
+  return n === undefined || n === 0 ? `${clip}${tag}` : `${clip}${tag} (${String(n)})`;
 }
 
 /** Progress line for all clips, e.g. "All clips: 42 / 300 frames (1 clip unreadable)". */

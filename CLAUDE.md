@@ -34,7 +34,7 @@ src/
   ui/                  # canvas overlay, HUD, controls, audio feedback
   util/                # geometry, timing, typed events
 public/models/         # .onnx model files
-fixtures-private/      # GITIGNORED: recorded clips, ground-truth peak logs, datasets (never commit)
+fixtures-private/      # GITIGNORED: recorded clips in train/ and test/ (test-only), labels, peak logs, datasets (never commit)
 test/synth/            # synthetic trajectory generator for public unit tests
 training/              # Python fine-tuning scripts (not shipped)
 ```

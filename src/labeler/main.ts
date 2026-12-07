@@ -661,6 +661,8 @@ function updateFrameUi(): void {
 const targetFrames = 300;
 /** Accepted frames per clip; the open clip's entry follows its labels as they change. */
 const frameCounts = new Map<string, number | null>();
+/** Clips in fixtures-private/test/: marked in the list so they aren't labeled for training by mistake. */
+const testClips = new Set<string>();
 
 function updateProgress(): void {
   const labels = state.labels;
@@ -668,7 +670,7 @@ function updateProgress(): void {
     frameCounts.set(labels.clip, labels.frames.length);
     for (const option of el.clipSelect.options) {
       if (option.value === labels.clip) {
-        option.textContent = clipOptionText(labels.clip, frameCounts);
+        option.textContent = clipOptionText(labels.clip, frameCounts, testClips.has(labels.clip));
       }
     }
   }
@@ -1072,7 +1074,8 @@ async function start(): Promise<void> {
   for (const clip of clips) {
     const option = document.createElement('option');
     option.value = clip.name;
-    option.textContent = clipOptionText(clip.name, frameCounts);
+    if (clip.set === 'test') testClips.add(clip.name);
+    option.textContent = clipOptionText(clip.name, frameCounts, clip.set === 'test');
     el.clipSelect.append(option);
   }
   el.progress.textContent = totalText(frameCounts, targetFrames);

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { clipStem, isAllowedRequest, isClipName, parseRoute } from './labelerPlugin';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  clipStem,
+  flatClipName,
+  isAllowedRequest,
+  isClipName,
+  listClipFiles,
+  parseRoute,
+} from './labelerPlugin';
 
 describe('labelerPlugin request checks', () => {
   it('accepts plain clip names only', () => {
@@ -57,5 +67,30 @@ describe('labelerPlugin request checks', () => {
 
   it('clipStem drops the extension', () => {
     expect(clipStem('20261130_A1_lights-on_01.mp4')).toBe('20261130_A1_lights-on_01');
+  });
+});
+
+describe('clip folders', () => {
+  it('lists train/, test/ and loose clips with their set', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'clips-'));
+    await mkdir(path.join(dir, 'train'));
+    await mkdir(path.join(dir, 'test'));
+    await writeFile(path.join(dir, 'train', 'b.mp4'), '');
+    await writeFile(path.join(dir, 'test', 'a.mp4'), '');
+    await writeFile(path.join(dir, 'c.mp4'), '');
+    await writeFile(path.join(dir, 'notes.txt'), '');
+    const files = await listClipFiles(dir);
+    expect(files.map((f) => [f.name, f.set])).toEqual([
+      ['a.mp4', 'test'],
+      ['b.mp4', 'train'],
+      ['c.mp4', 'unsorted'],
+    ]);
+  });
+
+  it('flatClipName takes /fixtures-private/<clip> only', () => {
+    expect(flatClipName('/fixtures-private/a%2Db.mp4')).toBe('a-b.mp4');
+    expect(flatClipName('/fixtures-private/test/a.mp4')).toBeNull();
+    expect(flatClipName('/fixtures-private/models/ball-416.onnx')).toBeNull();
+    expect(flatClipName('/fixtures-private/..%2Fa.mp4')).toBeNull();
   });
 });

@@ -71,6 +71,7 @@ describe('frame counts', () => {
   it('clipOptionText shows a count, "?" when unreadable, nothing when none', () => {
     expect(clipOptionText('a.mp4', counts)).toBe('a.mp4 (12)');
     expect(clipOptionText('b.mp4', counts)).toBe('b.mp4');
+    expect(clipOptionText('a.mp4', counts, true)).toBe('a.mp4 [test] (12)');
     expect(clipOptionText('c.mp4', counts)).toBe('c.mp4 (?)');
     expect(clipOptionText('x.mp4', counts)).toBe('x.mp4');
   });

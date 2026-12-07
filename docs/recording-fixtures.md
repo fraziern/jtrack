@@ -58,7 +58,7 @@ For the peak ground truth (step 3.7), every clip just needs ≥ 50 clean throws.
 ## 5. Files
 
 - **Name:** `YYYYMMDD_<shot>_<lighting>_<n>.mp4`, e.g. `20261201_A1_lights-on_01.mp4`. Lighting is `lights-on` or `lights-dim` (so H1 is `..._H1_lights-on_01.mp4` and `..._H1_lights-dim_01.mp4`).
-- **Location:** `fixtures-private/` in the repo root (create it if needed; it's gitignored).
+- **Location:** `fixtures-private/` in the repo root (create it if needed; it's gitignored). Put each clip in a folder by what it is for: `fixtures-private/train/` (may be labeled and trained on) or `fixtures-private/test/` (test only: `build_dataset.py` leaves these out of training and validation, and the labeler marks them `[test]`). The name stays unique across both folders; labels, peaks and runs are named by the clip name and stay flat. Decide before labeling, because moving a clip afterward changes nothing already trained. A clip left loose in `fixtures-private/` counts as train. `?clip=/fixtures-private/<file>.mp4` still works with just the file name.
 - Don't trim or re-encode in an editor unless it can **keep H.264 and the original frame rate**. Re-encoding can change frame timing.
 
 ## 6. Clip log

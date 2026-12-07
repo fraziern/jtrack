@@ -74,3 +74,14 @@ def test_unmatched_val_lists_each_typo() -> None:
     assert unmatched_val(CLIPS, ["A2", "typo", "G3"]) == ["typo"]
     assert unmatched_val([], ["A2"]) == ["A2"]
     assert unmatched_val(CLIPS, []) == []
+
+
+def test_fixtures_folders(tmp_path) -> None:
+    from fixtures import clip_files, find_clip, test_clip_names
+
+    for folder, name in [("train", "a_G1.mp4"), ("test", "b_G2.mp4"), (".", "c_G3.mp4"), ("train", "n.txt")]:
+        (tmp_path / folder).mkdir(exist_ok=True)
+        (tmp_path / folder / name).write_bytes(b"")
+    assert [p.name for p in clip_files(tmp_path)] == ["a_G1.mp4", "b_G2.mp4", "c_G3.mp4"]
+    assert test_clip_names(tmp_path) == ["b_G2.mp4"]
+    assert [p.parent.name for p in find_clip("_G2", tmp_path)] == ["test"]

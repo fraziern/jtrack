@@ -15,7 +15,8 @@ import json
 import sys
 from pathlib import Path
 
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures-private"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixtures import FIXTURES, find_clip  # noqa: E402
 
 
 def main() -> int:
@@ -27,7 +28,7 @@ def main() -> int:
     ap.add_argument("--every", type=int, default=4)
     ap.add_argument("--size", type=int, default=96)
     args = ap.parse_args()
-    clips = sorted(FIXTURES.glob(f"*{args.clip}*.mp4"))
+    clips = find_clip(args.clip)
     if len(clips) != 1:
         print(f"expected one clip matching {args.clip!r}, found {[c.name for c in clips]}", file=sys.stderr)
         return 2

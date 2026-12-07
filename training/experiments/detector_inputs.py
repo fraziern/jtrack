@@ -28,7 +28,7 @@ centered scores most, since their val split is the centered, label-placed crop.
 Everything stays in fixtures-private/ (SPEC D12): datasets/exp-<variant>/ and
 runs/exp-<variant>/. No ONNX export, so fixtures-private/models/ is never touched.
 
-    python training/experiments/detector_inputs.py --val A2 --exclude _G1_ --exclude _G2_ --exclude _G3_ --exclude _H1_lights-dim_02
+    python training/experiments/detector_inputs.py --val A2
     python training/experiments/detector_inputs.py --val A2 --only crop-416 --epochs 50
     python training/experiments/detector_inputs.py --val A2 --eval-only   # rescore saved runs
 """
@@ -49,7 +49,8 @@ os.environ["YOLO_OFFLINE"] = "1"  # before ultralytics is imported: no analytics
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.append(str(REPO / "training"))  # after site-packages: train.py etc. never shadow a dependency
-from build_dataset import check_split, split_of, unmatched_val  # noqa: E402  (same split rule as the dataset)
+from build_dataset import check_split, split_of, unmatched_val  # noqa: E402
+from fixtures import test_clip_names  # noqa: E402  (same split rule as the dataset)
 
 FIXTURES = REPO / "fixtures-private"
 LABELS = FIXTURES / "labels"
@@ -280,6 +281,7 @@ def main() -> int:
     # Before building: val_samples() scores every --val clip, so none may also be excluded.
     label_data = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(LABELS.glob("*.json"))]
     clips = [d["clip"] for d in label_data]
+    args.exclude = [*args.exclude, *(n for n in test_clip_names() if n in clips)]  # fixtures-private/test/
     error, notes = check_split(clips, args.val, args.exclude)
     if error:
         print(error, file=sys.stderr)

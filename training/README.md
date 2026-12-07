@@ -60,15 +60,15 @@ Smoke-test results on Ultralytics' `bus.jpg` (score ≥ 0.25): every model finds
 Ball labels come from the dev-only labeler: run `npm run dev` and open `/labeler.html`. Accepted frames are saved in `fixtures-private/labels/` (one JSON per clip plus the frame JPEGs). Build the YOLO dataset from them:
 
 ```bash
-<python> training/build_dataset.py --val A2 --exclude _G1_ --exclude _G2_ --exclude _G3_ --exclude _H1_lights-dim_02 --preview 12
+<python> training/build_dataset.py --val A2 --preview 12
 ```
 
-This writes `fixtures-private/datasets/ball/` (`images/`, `labels/`, `data.yaml`; classes below). Clips whose name contains a `--val` substring form the validation split, so neighboring frames never land on both sides. Clips matching an `--exclude` substring go in neither split: the test-only clips (G1–G3; G4 is for training) must not train the model, and putting them in `--val` would still let them pick its checkpoint. Substrings match anywhere in the clip file name, case-sensitive: `_G` would catch every G shot, G4 included, hence one `--exclude` per test clip; a clip matching both `--val` and `--exclude` is an error. `experiments/detector_inputs.py` takes the same `--exclude` and shares the rule (`split_of`/`check_split`, tested by `python -m pytest training`); an `--exclude` that matches no clip prints a note, so a typo doesn't quietly train on test clips. `--preview N` saves N images with the boxes drawn, to check they sit on the balls. All of it stays in `fixtures-private/` (gitignored, SPEC D12).
+This writes `fixtures-private/datasets/ball/` (`images/`, `labels/`, `data.yaml`; classes below). Clips whose name contains a `--val` substring form the validation split, so neighboring frames never land on both sides. Clips in `fixtures-private/test/` (and any matching an ad hoc `--exclude` substring) go in neither split: the test-only clips (G1–G3; G4 is for training) must not train the model, and putting them in `--val` would still let them pick its checkpoint. Substrings match anywhere in the clip file name, case-sensitive: `_G` would catch every G shot, G4 included, hence one `--exclude` per test clip; a clip matching both `--val` and `--exclude` is an error. `experiments/detector_inputs.py` takes the same `--exclude` and shares the rule (`split_of`/`check_split`, tested by `python -m pytest training`); an `--exclude` that matches no clip prints a note, so a typo doesn't quietly train on test clips. `--preview N` saves N images with the boxes drawn, to check they sit on the balls. All of it stays in `fixtures-private/` (gitignored, SPEC D12).
 
 ## Fine-tune (SPEC step 4.3)
 
 ```bash
-<python> training/build_dataset.py --val A2 --exclude _G1_ --exclude _G2_ --exclude _G3_ --exclude _H1_lights-dim_02
+<python> training/build_dataset.py --val A2
 <python> training/train.py                 # YOLO26n, 100 epochs at 416 (stops early after 30 without improvement)
 ```
 

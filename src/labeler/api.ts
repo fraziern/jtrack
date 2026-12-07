@@ -7,6 +7,8 @@ const headers = { 'x-labeler': '1' };
 
 export interface ClipInfo {
   name: string;
+  /** The folder it is in under fixtures-private/: test clips never train the model. */
+  set: 'train' | 'test' | 'unsorted';
   hasLabels: boolean;
 }
 

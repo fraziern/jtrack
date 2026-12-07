@@ -17,6 +17,41 @@ export function isClipName(name: string): boolean {
   return /^[\w][\w.-]*\.(mp4|mov|m4v)$/i.test(name) && !name.includes('..');
 }
 
+/** Where a clip lives: `train/` and `test/` under fixtures-private/ (test clips never train), or loose in it. */
+export type ClipSet = 'train' | 'test' | 'unsorted';
+const clipFolders: readonly [ClipSet, string][] = [
+  ['train', 'train'],
+  ['test', 'test'],
+  ['unsorted', ''],
+];
+
+/** Every clip file in fixtures-private/ with its set; the first folder wins if a name repeats. */
+export async function listClipFiles(
+  fixturesDir: string,
+): Promise<{ name: string; set: ClipSet; file: string }[]> {
+  const found = new Map<string, { name: string; set: ClipSet; file: string }>();
+  for (const [set, folder] of clipFolders) {
+    const dir = path.join(fixturesDir, folder);
+    for (const name of await readdir(dir).catch(() => [] as string[])) {
+      if (isClipName(name) && !found.has(name))
+        found.set(name, { name, set, file: path.join(dir, name) });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The /fixtures-private/ URL path of a clip given by name only: `/fixtures-private/<name>`. */
+export function flatClipName(urlPath: string): string | null {
+  const m = /^\/fixtures-private\/([^/]+)$/.exec(urlPath);
+  if (m?.[1] === undefined) return null;
+  try {
+    const name = decodeURIComponent(m[1]);
+    return isClipName(name) ? name : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isFrameKey(key: string): boolean {
   return /^\d{10}$/.test(key);
 }
@@ -113,17 +148,21 @@ export function labelerPlugin(fixturesDir: string): Plugin {
     };
     if (route.kind === 'clips') {
       if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
-      const names = (await readdir(fixturesDir)).filter(isClipName).sort();
+      const files = await listClipFiles(fixturesDir);
       const labeled = new Set(await readdir(labelsDir).catch(() => [] as string[]));
       send(
         200,
-        names.map((name) => ({ name, hasLabels: labeled.has(`${clipStem(name)}.json`) })),
+        files.map(({ name, set }) => ({
+          name,
+          set,
+          hasLabels: labeled.has(`${clipStem(name)}.json`),
+        })),
       );
       return;
     }
     // The clip must exist: no files for clips that aren't there.
-    const clips = await readdir(fixturesDir);
-    if (!clips.includes(route.clip)) throw new HttpError(404, 'No such clip');
+    const clips = await listClipFiles(fixturesDir);
+    if (!clips.some((c) => c.name === route.clip)) throw new HttpError(404, 'No such clip');
     const stem = clipStem(route.clip);
 
     if (route.kind === 'labels' || route.kind === 'peaks') {
@@ -170,6 +209,27 @@ export function labelerPlugin(fixturesDir: string): Plugin {
     name: 'juggle-labeler-api',
     apply: 'serve',
     configureServer(server) {
+      // Clips are asked for by name (/fixtures-private/<name>); serve them from train/ or test/.
+      server.middlewares.use((req, _res, next) => {
+        const [urlPath = '', query] = (req.url ?? '').split('?');
+        const name = flatClipName(urlPath);
+        if (name === null) {
+          next();
+          return;
+        }
+        listClipFiles(fixturesDir).then(
+          (files) => {
+            const hit = files.find((f) => f.name === name);
+            if (hit !== undefined && hit.set !== 'unsorted') {
+              req.url = `/fixtures-private/${hit.set}/${encodeURIComponent(name)}${query === undefined ? '' : `?${query}`}`;
+            }
+            next();
+          },
+          () => {
+            next();
+          },
+        );
+      });
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? '';
         if (!url.startsWith(apiPrefix)) {

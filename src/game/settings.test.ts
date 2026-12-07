@@ -29,6 +29,7 @@ describe('settings', () => {
     expect(parseSettings('{oops')).toEqual(defaultSettings);
     expect(parseSettings(JSON.stringify({ ...full, version: 3 }))).toEqual(defaultSettings);
     expect(parseSettings(JSON.stringify({ ...full, version: 0 }))).toEqual(defaultSettings);
+    expect(parseSettings(JSON.stringify({ ...full, version: '2' }))).toEqual(defaultSettings);
     expect(parseSettings('[1,2]')).toEqual(defaultSettings);
     expect(parseSettings('null')).toEqual(defaultSettings);
   });

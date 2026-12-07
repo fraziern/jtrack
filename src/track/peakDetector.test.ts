@@ -216,6 +216,27 @@ describe('PeakDetector: one flight', () => {
     expect(peaks[0]?.tSec).toBeCloseTo(0.42, 6);
   });
 
+  it('does not report a late fit that is noisier than half the residual limit', () => {
+    // As the first test, but the points after the restarts are 3 px off alternately: a clean
+    // enough parabola for a normal report (limit 4 px), not for one that was never seen rising.
+    const detector = new PeakDetector();
+    const peaks: Peak[] = [];
+    const trail: TrailPoint[] = [];
+    for (let i = 0; i < 50; i++) {
+      const t = i / fps;
+      const p = flight(t);
+      const jitter = i >= 10 ? (i % 2 === 0 ? 3 : -3) : 0;
+      trail.push({
+        tSec: t,
+        xPx: p.xPx,
+        yPx: p.yPx + jitter,
+        ...(i === 0 || (i >= 10 && i <= 22 && i % 4 === 2) ? { gap: true } : {}),
+      });
+      peaks.push(...detector.update(t, [track(1, [...trail])], gPxPerS2));
+    }
+    expect(peaks).toEqual([]);
+  });
+
   it('does not report an apex from a fall alone (the apex is not inside the fit window)', () => {
     // The ball is only seen after its apex (restarts every 4 frames to frame 30, apex at frame
     // 25.2): a fit of the fall extrapolates the apex, which is not a measurement of it.

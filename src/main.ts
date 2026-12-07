@@ -364,7 +364,7 @@ byId('save-log-button', HTMLButtonElement).addEventListener('click', () => {
 /**
  * Dev only: `?autolog` stores the track log when each round ends, in fixtures-private/logs/ (via
  * the dev server), so rounds can be scored without pressing Save track log. The result is on
- * `document.body.dataset.autolog` (`saved:<file>` or `error:<why>`), for tools/liveRound.mjs.
+ * `document.body.dataset.autolog` (`saved:<file>` or `error:<why>`), for tools/liveRound.ts.
  */
 const autoLog = import.meta.env.DEV && new URLSearchParams(location.search).has('autolog');
 if (autoLog) {

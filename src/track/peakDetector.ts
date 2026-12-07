@@ -71,6 +71,8 @@ export interface PeakDetectorOptions {
  */
 const LATE_FIT_MIN_BEFORE_SEC = 0.05;
 const LATE_FIT_RMS_FRAC = 0.5;
+/** ... and the fits were lost no longer than this ago (a caught ball's old flag must not report a later fall). */
+const LATE_FIT_MAX_LOSS_SEC = 0.5;
 
 export interface ApexFit {
   tSec: number;
@@ -140,8 +142,11 @@ interface TrackState {
   armed: boolean;
   /** May arm: no report yet, or the fall (or a gap in clean fits) after the last one was seen. */
   rearmOk: boolean;
-  /** The track was seen rising, then lost its fits (a filter restart) before the apex was reported. */
-  lostWhileArmed: boolean;
+  /**
+   * When the track was last seen rising with a clean fit before it lost its fits (a filter
+   * restart) with the apex not yet reported; negative infinity if that has not happened.
+   */
+  lostArmedSec: number;
   /** Last time a clean fit existed. */
   lastFitSec: number;
   /** Apex time of the last peak reported. */
@@ -221,7 +226,7 @@ export class PeakDetector {
       const state = this.states.get(track.id) ?? {
         armed: false,
         rearmOk: true,
-        lostWhileArmed: false,
+        lostArmedSec: Number.NEGATIVE_INFINITY,
         lastFitSec: Number.NEGATIVE_INFINITY,
         lastPeakSec: Number.NEGATIVE_INFINITY,
       };
@@ -233,7 +238,7 @@ export class PeakDetector {
       const fit = stale ? null : this.bestFit(track.trail, tNowSec, gPxPerS2, limitPx);
       if (fit === null) {
         if (tNowSec - state.lastFitSec > this.rearmAfterSec) {
-          if (state.armed) state.lostWhileArmed = true;
+          if (state.armed) state.lostArmedSec = state.lastFitSec;
           state.armed = false;
           state.rearmOk = true;
         }
@@ -243,7 +248,7 @@ export class PeakDetector {
       if (fit.tSec > tNowSec + this.risingMarginSec) {
         if (state.rearmOk) {
           state.armed = true;
-          state.lostWhileArmed = false;
+          state.lostArmedSec = Number.NEGATIVE_INFINITY;
         }
       } else if (fit.tSec <= tNowSec) {
         // Normally the track was seen rising first. A filter restart just before the apex can leave
@@ -251,12 +256,14 @@ export class PeakDetector {
         // report, if the apex lies inside its window (a fit of a fall alone only extrapolates one).
         const lateFit =
           state.rearmOk &&
-          state.lostWhileArmed &&
+          // The apex was still ahead when the fits were lost, and that was not long ago.
+          fit.tSec >= state.lostArmedSec &&
+          tNowSec - state.lostArmedSec <= LATE_FIT_MAX_LOSS_SEC &&
           fit.startSec <= fit.tSec - LATE_FIT_MIN_BEFORE_SEC &&
           fit.rmsPx <= LATE_FIT_RMS_FRAC * limitPx;
         if (state.armed || lateFit) {
           state.armed = false;
-          state.lostWhileArmed = false;
+          state.lostArmedSec = Number.NEGATIVE_INFINITY;
           state.rearmOk = false;
           if (
             tNowSec - fit.tSec <= this.maxStaleSec &&

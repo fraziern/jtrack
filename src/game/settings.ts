@@ -10,7 +10,18 @@ import type { PatternBox } from './patternBox';
 import { clampFadeSec, defaultFadeSec } from './practice';
 import { clampRadiusFrac, defaultRadiusFrac } from './targets';
 
-export const settingsVersion = 1;
+/**
+ * Bump this when the default of a key advanced tracking or detection setting changes and users
+ * should get it even if they saved another value: settings saved under an older version (down to
+ * `oldestSettingsVersion`) keep everything except the fields in `resetOnNewVersion`, which take
+ * the new defaults. Add the changed field there and describe the change below.
+ *
+ * - 2 (2026-12-07): `colorSearch` is off by default (SPEC 3.9). The detector model is not saved,
+ *   so it always starts at the default and needs no migration.
+ */
+export const settingsVersion = 2;
+const oldestSettingsVersion = 1;
+const resetOnNewVersion = ['colorSearch'] as const satisfies readonly (keyof Settings)[];
 
 /** A saved target farther than this many box widths/heights from the box is not believed. */
 const maxTargetFrac = 50;
@@ -103,13 +114,24 @@ function savedRadius(raw: Record<string, unknown>): unknown {
  */
 export function parseSettings(text: string | null): Settings {
   if (text === null) return defaultSettings;
-  let raw: unknown;
+  let parsed: unknown;
   try {
-    raw = JSON.parse(text);
+    parsed = JSON.parse(text);
   } catch {
     return defaultSettings;
   }
-  if (!isRecord(raw) || raw.version !== settingsVersion) return defaultSettings;
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.version !== 'number' ||
+    parsed.version < oldestSettingsVersion ||
+    parsed.version > settingsVersion
+  )
+    return defaultSettings;
+  const raw: Record<string, unknown> = { ...parsed };
+  if (parsed.version < settingsVersion) {
+    // An older save: the user's layout and preferences stay, the key defaults are renewed.
+    for (const field of resetOnNewVersion) raw[field] = defaultSettings[field];
+  }
   const target = raw.target;
   return {
     version: settingsVersion,

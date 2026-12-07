@@ -63,7 +63,7 @@ if (evals.some((e) => e !== 'peaks' && e !== 'detections') || !(rate > 0 && rate
 const roundMode = opt.has('round');
 const settingsFile = opt.get('settings');
 // Without a saved setup the app starts in Practice mode, and Suggest targets makes the setup.
-let settings: Record<string, unknown> = { version: 1 };
+let settings: Record<string, unknown> = { version: 2 };
 if (settingsFile !== undefined) {
   if (!existsSync(settingsFile)) throw new Error(`No settings file ${settingsFile}`);
   settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as Record<string, unknown>;

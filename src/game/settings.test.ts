@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultSettings, parseSettings, serializeSettings, type Settings } from './settings';
 
 const full: Settings = {
-  version: 1,
+  version: 2,
   mirror: false,
   source: 'camera',
   boxVisible: true,
@@ -24,10 +24,11 @@ describe('settings', () => {
     expect(parseSettings(serializeSettings(full))).toEqual(full);
   });
 
-  it('gives the defaults for nothing, bad JSON, another version or a non-object', () => {
+  it('gives the defaults for nothing, bad JSON, an unknown version or a non-object', () => {
     expect(parseSettings(null)).toEqual(defaultSettings);
     expect(parseSettings('{oops')).toEqual(defaultSettings);
-    expect(parseSettings(JSON.stringify({ ...full, version: 2 }))).toEqual(defaultSettings);
+    expect(parseSettings(JSON.stringify({ ...full, version: 3 }))).toEqual(defaultSettings);
+    expect(parseSettings(JSON.stringify({ ...full, version: 0 }))).toEqual(defaultSettings);
     expect(parseSettings('[1,2]')).toEqual(defaultSettings);
     expect(parseSettings('null')).toEqual(defaultSettings);
   });
@@ -44,8 +45,8 @@ describe('settings', () => {
   });
 
   it('has auto-correct on unless it was saved off', () => {
-    expect(parseSettings(JSON.stringify({ version: 1 })).autoCorrect).toBe(true);
-    expect(parseSettings(JSON.stringify({ version: 1, autoCorrect: false })).autoCorrect).toBe(
+    expect(parseSettings(JSON.stringify({ version: 2 })).autoCorrect).toBe(true);
+    expect(parseSettings(JSON.stringify({ version: 2, autoCorrect: false })).autoCorrect).toBe(
       false,
     );
   });
@@ -150,6 +151,18 @@ describe('settings', () => {
     expect(parseSettings(serializeSettings({ ...full, colorSearch: false })).colorSearch).toBe(
       false,
     );
+  });
+
+  it('a version 1 save keeps the user choices but takes the new key defaults', () => {
+    const old = { ...full, version: 1, colorSearch: true, mirror: false, hudVisible: true };
+    const got = parseSettings(JSON.stringify(old));
+    expect(got.version).toBe(2);
+    expect(got.colorSearch).toBe(false); // the new default, though the user had it on
+    expect(got.mirror).toBe(false); // everything else is kept
+    expect(got.hudVisible).toBe(true);
+    expect(got.source).toBe('camera');
+    // Saved under the new version, a choice is kept again.
+    expect(parseSettings(serializeSettings({ ...full, colorSearch: true })).colorSearch).toBe(true);
   });
 
   it('parsing does not change the shared defaults', () => {

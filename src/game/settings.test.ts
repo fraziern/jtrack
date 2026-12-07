@@ -140,13 +140,16 @@ describe('settings', () => {
     expect(parseSettings(serializeSettings(full)).hudVisible).toBe(true);
   });
 
-  it('keeps the color search on unless it was switched off', () => {
-    expect(defaultSettings.colorSearch).toBe(true);
-    expect(parseSettings(JSON.stringify({ ...full, colorSearch: 'no' })).colorSearch).toBe(true);
+  it('keeps the color search off unless it was switched on', () => {
+    expect(defaultSettings.colorSearch).toBe(false);
+    expect(parseSettings(JSON.stringify({ ...full, colorSearch: 'yes' })).colorSearch).toBe(false);
     const old: Partial<Settings> = { ...full };
     delete old.colorSearch; // saved before the switch existed
-    expect(parseSettings(JSON.stringify(old)).colorSearch).toBe(true);
-    expect(parseSettings(serializeSettings(full)).colorSearch).toBe(false);
+    expect(parseSettings(JSON.stringify(old)).colorSearch).toBe(false);
+    expect(parseSettings(serializeSettings({ ...full, colorSearch: true })).colorSearch).toBe(true);
+    expect(parseSettings(serializeSettings({ ...full, colorSearch: false })).colorSearch).toBe(
+      false,
+    );
   });
 
   it('parsing does not change the shared defaults', () => {

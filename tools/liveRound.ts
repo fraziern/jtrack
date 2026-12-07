@@ -6,7 +6,7 @@
  *   npm run live:round -- <clip.mp4> [more clips] [--runs 3] [--practice 15] [--score]
  *                         [--round [--sec 30]] [--settings file.json] [--url http://localhost:5173]
  *                         [--warmup 6] [--eval peaks|detections|both] [--rate 0.25] [--trial]
- *                         [--no-color-search]
+ *                         [--color-search]
  *
  * Default (a full-clip log, e.g. to measure peak and ball recall on a labeled clip): the clip plays
  * in Practice mode for `--practice` seconds (default 15), the script clicks Suggest targets (it
@@ -22,7 +22,7 @@
  *   `npm run eval:detections` (needs labels) on each log afterwards; `--score` is `--eval peaks`.
  * - `--trial` runs the models last trained (fixtures-private/models/, the app's `?trialmodels`)
  *   instead of the published ones; the log's meta says which ran, and the eval prints it.
- * - `--no-color-search` seeds the Color search setting off (to test what the color-search blobs cost).
+ * - `--color-search` seeds the Color search setting on (it is off by default, SPEC 3.9).
  * - `--rate 0.25` plays the full pass slower (not the practice), so the detector, which skips
  *   frames when the clip runs at full speed, sees nearly every frame: use it for detection recall.
  *   The tracker then runs under easier conditions than live, so do not use it for peak scores.
@@ -41,8 +41,7 @@ const opt = new Map<string, string>();
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i] ?? '';
   if (!a.startsWith('--')) clips.push(a);
-  else if (a === '--round' || a === '--trial' || a === '--no-color-search')
-    opt.set(a.slice(2), '1');
+  else if (a === '--round' || a === '--trial' || a === '--color-search') opt.set(a.slice(2), '1');
   else if (a === '--score') opt.set('eval', 'peaks');
   else opt.set(a.slice(2), argv[++i] ?? '');
 }
@@ -71,7 +70,7 @@ if (settingsFile !== undefined) {
 }
 const useSuggest = settingsFile === undefined;
 settings.source = 'file';
-if (opt.has('no-color-search')) settings.colorSearch = false;
+if (opt.has('color-search')) settings.colorSearch = true;
 settings.drillSec = Number(opt.get('sec') ?? settings.drillSec ?? 30);
 const roundSec = Number(settings.drillSec);
 if (roundMode && !(roundSec > 0)) throw new Error('The round length is 0 (untimed): pass --sec 30');

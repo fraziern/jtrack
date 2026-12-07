@@ -92,3 +92,5 @@ Work on a separate git branch (experiments do not go on `main`). Keep the model 
 | J1   | 25.3 / 12     | 29, 26 / 6, 9 (mean error up to 0.33 in one run) |
 
 L2 reaches the target with color search off, but A1 loses 2 matches, so a blanket switch-off is not "no clip worse". Open: turn color search off automatically in dim light, and/or fix the peak detector (step 2) so blobs and restarts stop costing peaks.
+
+**Decision (2026-12-07):** do the peak detector change (step 2) first. **Whatever step 2 achieves, still test option 2 afterwards** (turn color search off automatically in dim or washed-out light): with color search off L2 reached 49.3 of 50 and mean error 0.08, which may beat what the detector change alone gives. Compare the two, and the two combined, on all five clips before deciding what ships.

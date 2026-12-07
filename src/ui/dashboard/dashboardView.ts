@@ -30,6 +30,8 @@ export interface DashboardData {
   targets: TargetPair | null;
   frame: { widthPx: number; heightPx: number };
   stillUrl: string | null;
+  /** The metronome's tempo when the round had it (SPEC 6.12), else null. */
+  bpm: number | null;
 }
 
 export class Dashboard {

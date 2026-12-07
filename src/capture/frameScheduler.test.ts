@@ -33,7 +33,8 @@ function fakeVideo(): {
         width: 1920,
         height: 1080,
         presentationTime: 0,
-        expectedDisplayTime: 0,
+        expectedDisplayTime: 77,
+        captureTime: 55,
       });
     }
   };
@@ -120,5 +121,15 @@ describe('FrameScheduler', () => {
     present(1 / 60);
     expect(calls).toBe(2);
     expect(pendingCount()).toBe(0); // stopped from inside the listener
+  });
+
+  it('passes on the capture and display times, for judging hits against a beat', () => {
+    const { video, present } = fakeVideo();
+    const scheduler = new FrameScheduler();
+    const frames: FrameEvent[] = [];
+    scheduler.onFrame((f) => frames.push(f));
+    scheduler.start(video);
+    present(1);
+    expect(frames[0]).toMatchObject({ captureTimeMs: 55, expectedDisplayTimeMs: 77 });
   });
 });

@@ -4,6 +4,7 @@ import {
   missMarkerSec,
   popupSec,
   pulseBump,
+  rippleSec,
   type ActiveFeedback,
 } from '../game/feedback';
 import type { OverlayView } from './videoCanvas';
@@ -47,6 +48,19 @@ export function drawFeedback(
           ctx.stroke();
         }
       }
+      if (entry.onBeat) {
+        // A hit on the beat sends a ripple out from the target (SPEC 6.12).
+        const u = ageSec / rippleSec;
+        if (u >= 0 && u < 1) {
+          ctx.globalAlpha = (1 - u) * 0.8;
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = lineWidth * (1 + 2 * (1 - u));
+          ctx.beginPath();
+          ctx.arc(entry.targetXPx, entry.targetYPx, entry.radiusPx * (1 + 1.3 * u), 0, 2 * Math.PI);
+          ctx.stroke();
+          ctx.lineWidth = lineWidth;
+        }
+      }
       const bump = pulseBump(ageSec) * (1 - ringAlpha);
       if (bump > 0) {
         // The center dot swells and settles (its resting size is the one drawTargets draws).
@@ -80,8 +94,10 @@ export function drawFeedback(
         ctx.fillStyle = '#fff';
         ctx.strokeStyle = 'rgb(0 0 0 / 70%)';
         ctx.lineWidth = lineWidth * 1.5;
-        ctx.strokeText(String(entry.score), 0, 0);
-        ctx.fillText(String(entry.score), 0, 0);
+        const text =
+          entry.bonus > 0 ? `${String(entry.score)} +${String(entry.bonus)}` : String(entry.score);
+        ctx.strokeText(text, 0, 0);
+        ctx.fillText(text, 0, 0);
         ctx.restore();
       }
     } else {

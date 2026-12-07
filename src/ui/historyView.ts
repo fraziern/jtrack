@@ -88,7 +88,7 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
 
   const table = el('table', undefined, 'history-table mono');
   const head = table.createTHead().insertRow();
-  for (const h of ['when', 'length', 'points', 'hit', 'streak']) {
+  for (const h of ['when', 'length', 'points', 'hit', 'streak', 'on beat']) {
     head.append(el('th', h));
   }
   const body = table.createTBody();
@@ -108,6 +108,7 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
       String(r.points),
       `${String(r.hits)}/${String(r.throws)} ${pct(acc)}`,
       String(r.bestStreak),
+      r.onBeat === undefined ? '–' : `${String(r.onBeat)} (${String(r.bpm ?? 0)} BPM)`,
     ];
     for (const c of cells) row.insertCell().textContent = c;
   }

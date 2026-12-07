@@ -93,6 +93,22 @@
           <span>Round</span>
           <select id="drill-select"></select>
         </label>
+        <label
+          class="switch"
+          title="Ticks while you score, at the tempo below; the targets and trails pulse on each beat, and a hit on the beat gets a ripple and +50"
+          ><input id="metronome-toggle" type="checkbox" /><span>Metronome</span></label
+        >
+        <label class="row stack" title="Beats per minute">
+          <span>Tempo <span id="bpm-label" class="mono muted">120 BPM</span></span>
+          <input id="bpm-slider" type="range" min="40" max="300" step="1" value="120" />
+        </label>
+        <button
+          id="match-bpm-button"
+          type="button"
+          title="Set the tempo from your practice throws (turn Practice on and throw a few first)"
+        >
+          Match my throws
+        </button>
         <p id="practice-status" class="status muted"></p>
         <button
           id="history-button"

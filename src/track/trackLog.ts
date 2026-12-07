@@ -51,6 +51,8 @@ export type LogRecord =
       ty?: number;
       r?: number;
       d?: number;
+      /** Metronome rounds (SPEC 6.12): the apex's signed offset from the nearest beat, ms (negative is early). */
+      bo?: number;
     };
 
 /** What scoring did with a peak: hit, miss, ignored as a low pass, or not scored (targets off). */

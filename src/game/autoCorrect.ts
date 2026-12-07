@@ -11,6 +11,7 @@ import type { Peak } from '../track/peakDetector';
 import { median } from '../util/median';
 import { dropSec } from './drop';
 import { evaluatePeak, type HitResult } from './hits';
+import type { BeatTiming } from './metronome';
 import { roundThrow, type RoundThrow, type RoundTimeline } from './roundLog';
 import { addResult, emptyStats, type SessionStats } from './stats';
 import type { TargetPair } from './targets';
@@ -38,6 +39,8 @@ export interface RunPeak {
   segment: number;
   /** Null for a peak too low to count. */
   result: HitResult | null;
+  /** Where it fell against the metronome's beat (SPEC 6.12); null with the metronome off or far from a beat. */
+  timing?: BeatTiming | null;
 }
 
 /**
@@ -85,9 +88,9 @@ export function rebuildRun(
 ): { stats: SessionStats; throws: RoundThrow[] } {
   let stats = emptyStats();
   const throws: RoundThrow[] = [];
-  for (const { result, tSec, segment } of peaks) {
+  for (const { result, tSec, segment, timing } of peaks) {
     if (result === null) continue;
-    stats = addResult(stats, result);
+    stats = addResult(stats, result, timing ?? null);
     // The time and segment the peak had when it was thrown, not the timeline's now.
     throws.push({ ...roundThrow(result, timeline), tSec, segment });
   }

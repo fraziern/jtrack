@@ -12,6 +12,11 @@ export class AudioFeedback {
   enabled = true;
   private ctx: AudioContext | null = null;
 
+  /** The audio context once `unlock` made one (the metronome uses it too), else null. */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
   /** Call from a user gesture. Safe to call again. */
   unlock(): void {
     if (this.ctx === null) {

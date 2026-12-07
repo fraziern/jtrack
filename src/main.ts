@@ -48,6 +48,16 @@ import { ChromeReveal } from './ui/chromeReveal';
 import { Toast } from './ui/toast';
 import { drawApexMarks, drawCountdown } from './ui/practiceOverlay';
 import { AudioFeedback } from './ui/audioFeedback';
+import { Metronome } from './ui/metronome';
+import {
+  beatOffsetSec,
+  bpmFromApexes,
+  classifyTiming,
+  clampBpm,
+  type BeatTiming,
+} from './game/metronome';
+import { median } from './util/median';
+import type { FrameEvent } from './capture/frameScheduler';
 import { drawFeedback } from './ui/feedbackOverlay';
 import { loadHistory, saveHistory } from './ui/historyStore';
 import { registerOfflineSupport } from './ui/offline';
@@ -153,6 +163,11 @@ let trackerHeightPx = 0;
 let peakDetector = new PeakDetector();
 const feedback = new FeedbackLog();
 const audio = new AudioFeedback();
+const metronome = new Metronome(audio);
+/** The tempo the round on now began with when it has the metronome (SPEC 6.12), else null. */
+let roundBpm: number | null = null;
+/** The signed offsets from the beat of the last hits, ms (negative is early), for the HUD. */
+const recentBeatOffsetsMs: number[] = [];
 const peakLatencyMs = new Ema(0.2);
 /** The last scored peak, for the HUD. */
 let lastResultText = '–';
@@ -196,9 +211,16 @@ scoreModeSelect.addEventListener('change', () => {
 function renderStats(): void {
   statsPanel.hidden = !targetsToggle.checked;
   const summary = summarize(stats);
-  statsText.textContent = formatRows(statsRows(summary, videoCanvas.mirrored));
+  statsText.textContent = formatRows(
+    statsRows(summary, videoCanvas.mirrored, metronomeToggle.checked),
+  );
   // The big score in the corner (SPEC 6.2, 6.4): by the chosen mode, the left/right breakout, then hits and streak.
-  const board = scoreboardText(summary, scoreModeNow(), videoCanvas.mirrored);
+  const board = scoreboardText(
+    summary,
+    scoreModeNow(),
+    videoCanvas.mirrored,
+    metronomeToggle.checked,
+  );
   scoreValue.textContent = String(board.value);
   scoreBreakout.textContent = board.breakout;
   scoreSub.textContent = board.detail;
@@ -367,7 +389,7 @@ videoCanvas.addOverlay((ctx, view) => {
 });
 // The feedback trails (SPEC 5.5): their own overlay, for the player; the look is the Trails menu.
 videoCanvas.addOverlay((ctx, view) => {
-  drawFeedbackTrails(ctx, view, tracker.tracks, trailStyle);
+  drawFeedbackTrails(ctx, view, tracker.tracks, trailStyle, metronome.pulse(performance.now()));
 });
 videoCanvas.addOverlay((ctx, view) => {
   if (showTrackerAids()) drawTracks(ctx, view, tracker.tracks);
@@ -475,6 +497,8 @@ function currentSettings(): Settings {
     radiusFrac: targets.radiusFrac,
     trailFadeSec,
     autoCorrect: autoCorrectToggle.checked,
+    metronomeOn: metronomeToggle.checked,
+    bpm,
   };
 }
 /** Saves the setup shortly after the last change: a drag changes it every pointer move. */
@@ -530,7 +554,14 @@ videoCanvas.addOverlay((ctx, view) => {
   targets.setFrame(view.widthPx, view.heightPx);
   const pair = targets.circles;
   if (targetsToggle.checked && pair !== null) {
-    drawTargets(ctx, view, glided(pair), !boxToggle.checked, ringAlphaNow());
+    drawTargets(
+      ctx,
+      view,
+      glided(pair),
+      !boxToggle.checked,
+      ringAlphaNow(),
+      metronome.pulse(performance.now()),
+    );
   }
 });
 // After an auto-correction (SPEC 5.9) the circles are drawn gliding from where they were.
@@ -590,6 +621,39 @@ const fadeLabel = byId('fade-label', HTMLSpanElement);
 const practiceStatus = byId('practice-status', HTMLParagraphElement);
 const startButton = byId('start-button', HTMLButtonElement);
 const practiceMarks = new ApexMarks();
+// The metronome (SPEC 6.12): a switch, the tempo, and a button that takes the tempo from the throws.
+const metronomeToggle = byId('metronome-toggle', HTMLInputElement);
+const bpmSlider = byId('bpm-slider', HTMLInputElement);
+const bpmLabel = byId('bpm-label', HTMLElement);
+const matchBpmButton = byId('match-bpm-button', HTMLButtonElement);
+let bpm = clampBpm(saved.bpm);
+metronomeToggle.checked = saved.metronomeOn;
+function showBpm(): void {
+  bpmSlider.value = String(bpm);
+  bpmLabel.textContent = `${String(bpm)} BPM`;
+}
+showBpm();
+bpmSlider.addEventListener('input', () => {
+  bpm = clampBpm(Number(bpmSlider.value));
+  showBpm();
+  persistSoon();
+});
+matchBpmButton.addEventListener('click', () => {
+  const matched = bpmFromApexes(practiceMarks.apexTimesSec());
+  if (matched === null) {
+    say('Throw a few more in Practice first');
+    return;
+  }
+  bpm = matched;
+  showBpm();
+  persistSoon();
+  say(`Tempo set to ${String(bpm)} BPM`);
+});
+metronomeToggle.addEventListener('change', () => {
+  if (!metronomeToggle.checked) metronome.stop();
+  renderStats();
+  persistSoon();
+});
 const countdown = new Countdown();
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
 let countdownLeft = 0;
@@ -647,6 +711,7 @@ let roundStill: Still | null = null;
 let roundEndSec = 0;
 /** Ends the clock and clears the timer and the summary, without scoring. */
 function cancelDrill(): void {
+  metronome.stop();
   drillClock.cancel();
   if (drillEndTimer !== null) clearTimeout(drillEndTimer);
   drillEndTimer = null;
@@ -694,6 +759,9 @@ function recordRound(summary: StatsSummary): void {
     hits: summary.hits,
     throws: summary.scored,
     bestStreak: summary.bestStreak,
+    ...(roundBpm === null
+      ? {}
+      : { bpm: roundBpm, onBeat: summary.onBeat, early: summary.early, late: summary.late }),
   };
   history = addRecord(history, record);
   saveHistory(history);
@@ -722,6 +790,7 @@ function showDrillSummary(): void {
       heightPx: video?.videoHeight || canvas.height,
     },
     stillUrl: roundStill?.canvas.toDataURL('image/jpeg', 0.85) ?? null,
+    bpm: roundBpm,
   });
   roundStill = null; // the dashboard holds its own copy
   byId('drill-again', HTMLButtonElement).focus(); // so the keyboard can reach the dashboard
@@ -836,6 +905,12 @@ byId('suggest-button', HTMLButtonElement).addEventListener('click', () => {
   videoCanvas.draw();
 });
 /** Stops practice and counts down to scoring (the Start button, or a click on the video). */
+/** Ticks from the end of the countdown to the end of the round, when the switch is on. */
+function startMetronome(): void {
+  if (!metronomeToggle.checked) return;
+  metronome.start(bpm);
+  roundBpm = metronome.running ? bpm : null; // not without audio
+}
 function startScoring(): void {
   if (countdown.running) return;
   if (patternBox.box === null) {
@@ -843,6 +918,9 @@ function startScoring(): void {
     return;
   }
   cancelDrill(); // a new start replaces a round in progress
+  roundBpm = null;
+  recentBeatOffsetsMs.length = 0;
+  hud.delete('beat offset');
   audio.unlock();
   // Scoring needs the targets shown and the box not being edited.
   boxToggle.checked = false;
@@ -865,6 +943,7 @@ function startScoring(): void {
       say('Scoring');
       audio.playTick(true);
       beginDrill();
+      startMetronome();
     } else {
       countdownLeft = state.secondsLeft;
       practiceStatus.textContent = `Starting in ${String(state.secondsLeft)}…`;
@@ -1068,7 +1147,7 @@ scheduler.onFrame((frame) => {
   roundTimeline.advance(frame.mediaTimeSec, frame.discontinuity);
   tracker.advance(frame.mediaTimeSec);
   trackLog.frame(frame.mediaTimeSec, tracker.tracks);
-  const scored = scorePeaks(frame.mediaTimeSec);
+  const scored = scorePeaks(frame);
   autoCorrectTargets(frame.mediaTimeSec);
   if (roiEnabled && colorSearchToggle.checked && activeSource !== null && !roiClient.busy) {
     const regions = tracker.roiRequests();
@@ -1151,8 +1230,9 @@ function autoCorrectTargets(tSec: number): void {
  * hit). Scores only while the targets are shown and the pattern box is not being edited. Returns
  * the peaks that were scored.
  */
-function scorePeaks(tSec: number): { tSec: number }[] {
-  const peaks = peakDetector.update(tSec, tracker.tracks, tracker.gravityPxPerS2);
+function scorePeaks(frame: FrameEvent): { tSec: number }[] {
+  const peaks = peakDetector.update(frame.mediaTimeSec, tracker.tracks, tracker.gravityPxPerS2);
+  const grid = metronome.grid();
   const pair = targets.circles;
   // Not during the Start countdown (a round's Again), and not once the round's dashboard is up.
   const scoring =
@@ -1183,17 +1263,36 @@ function scorePeaks(tSec: number): { tSec: number }[] {
     const result = evaluatePeak(peak, pair);
     peakCounts[outcomeOf(result)]++;
     const record = trackLog.peak(peak, outcomeOf(result), loggedTarget(result));
+    // Against the metronome's beat (SPEC 6.12): the apex on the wall clock, from this frame's.
+    let timing: BeatTiming | null = null;
+    if (grid !== null) {
+      const frameWallSec =
+        (activeSource?.kind === 'camera'
+          ? (frame.captureTimeMs ?? frame.nowMs)
+          : frame.expectedDisplayTimeMs) / 1000;
+      const apexWallSec = frameWallSec - (frame.mediaTimeSec - peak.tSec) / frame.playbackRate;
+      const offsetSec = beatOffsetSec(grid, apexWallSec);
+      timing = classifyTiming(offsetSec);
+      if (record.k === 'p') record.bo = Math.round(offsetSec * 1000);
+      if (result?.hit === true) {
+        recentBeatOffsetsMs.push(offsetSec * 1000);
+        if (recentBeatOffsetsMs.length > 20) recentBeatOffsetsMs.shift();
+        hud.set('beat offset', `${median(recentBeatOffsetsMs).toFixed(0)} ms`);
+      }
+    }
     if (autoCorrector.active) {
       const at = { tSec: roundTimeline.timeOf(peak.tSec), segment: roundTimeline.segment };
-      autoCorrector.add({ peak, targets: pair, result, ...at });
+      autoCorrector.add({ peak, targets: pair, result, timing, ...at });
       runLogRecords.set(peak, record);
     }
     if (result === null) continue; // a low pass
-    feedback.add(result);
-    stats = addResult(stats, result);
+    feedback.add(result, timing);
+    stats = addResult(stats, result, timing);
     roundThrows.push(roundThrow(result, roundTimeline));
     renderStats();
-    if (result.hit) audio.playHit(result.score);
+    // The hit tones are off while the metronome runs: its tick and the on-beat tail are the sound.
+    if (result.hit && !metronomeToggle.checked) audio.playHit(result.score);
+    if (timing === 'onBeat' && result.hit) metronome.playOnBeatTail();
     // The side as drawn: the mirrored display swaps the video-space sides.
     const shownSide = screenSide(result.side, videoCanvas.mirrored);
     lastResultText = result.hit
@@ -1274,6 +1373,7 @@ function listenToVideo(video: HTMLVideoElement): void {
     'pause',
     () => {
       hud.set('capture', 'paused');
+      metronome.stop(); // a paused clip does not play: no ticks until it does
     },
     opts,
   );
@@ -1281,6 +1381,9 @@ function listenToVideo(video: HTMLVideoElement): void {
     'play',
     () => {
       frameStats.restartCaptureWindow();
+      if (roundBpm !== null && !drillOver && (untimedRun || drillTimerId !== null)) {
+        metronome.start(roundBpm); // the round was waiting for the clip
+      }
     },
     opts,
   );

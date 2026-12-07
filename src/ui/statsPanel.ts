@@ -18,7 +18,11 @@ function sideText(s: SideSummary): string {
 }
 
 /** The panel's label/value rows. The "left" and "right" rows are the sides on screen. */
-export function statsRows(summary: StatsSummary, mirrored: boolean): [string, string][] {
+export function statsRows(
+  summary: StatsSummary,
+  mirrored: boolean,
+  metronome = false,
+): [string, string][] {
   // The video-space summary for the circle drawn on the left of the picture, and on the right.
   const onScreen = (side: Side): SideSummary => summary[screenSide(side, mirrored)];
   const spread = summary.heightStdPx === null ? '–' : `±${summary.heightStdPx.toFixed(0)} px`;
@@ -39,6 +43,13 @@ export function statsRows(summary: StatsSummary, mirrored: boolean): [string, st
     ['right circle', sideText(onScreen('right'))],
     ['height spread', spread],
     ['height offset', bias],
+    ...(metronome
+      ? ([
+          ['on the beat', String(summary.onBeat)],
+          ['early', String(summary.early)],
+          ['late', String(summary.late)],
+        ] as [string, string][])
+      : []),
   ];
 }
 
@@ -47,6 +58,7 @@ export function scoreboardText(
   summary: StatsSummary,
   mode: ScoreMode,
   mirrored: boolean,
+  metronome = false,
 ): { value: number; breakout: string; detail: string } {
   const count = (s: SideSummary): number => (mode === 'hits' ? s.hits : s.score);
   const onScreen = (side: Side): SideSummary => summary[screenSide(side, mirrored)];
@@ -57,7 +69,11 @@ export function scoreboardText(
     detail:
       summary.scored === 0
         ? ''
-        : `${String(summary.hits)}/${String(summary.scored)} hit · streak ${String(summary.streak)}`,
+        : `${String(summary.hits)}/${String(summary.scored)} hit · streak ${String(summary.streak)}${
+            metronome
+              ? ` · on beat ${String(summary.onBeat)} · early ${String(summary.early)} · late ${String(summary.late)}`
+              : ''
+          }`,
   };
 }
 

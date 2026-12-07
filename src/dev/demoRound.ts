@@ -88,5 +88,6 @@ export function demoRound(mirrored: boolean): DashboardData {
     },
     frame: { widthPx: 1280, heightPx: 720 },
     stillUrl: null,
+    bpm: null,
   };
 }

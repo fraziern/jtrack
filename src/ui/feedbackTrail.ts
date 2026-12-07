@@ -60,15 +60,18 @@ function fade(
  * Draws the feedback trails (SPEC 5.5) for the tracks in flight, in unmirrored video pixels like
  * every overlay. Looks 1-4 end a ball-width behind the ball so they never cover it; 5 is the
  * wild one and does. 0 draws nothing. These are for the player; the tracker's own debug trails
- * are `drawTracks`.
+ * are `drawTracks`. `pulse` (0..1) is the metronome's beat (SPEC 6.12): the ribbons swell by up to
+ * half again.
  */
 export function drawFeedbackTrails(
   ctx: CanvasRenderingContext2D,
   view: OverlayView,
   tracks: readonly Track[],
   style: TrailStyle,
+  pulse = 0,
 ): void {
   if (style === 0) return;
+  const swell = 1 + 0.5 * pulse;
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -78,7 +81,7 @@ export function drawFeedbackTrails(
     const size = t.sizePx > 0 ? t.sizePx : view.heightPx / 25;
     const color = ballHsl(t);
     if (style === 5) {
-      drawPsychedelic(ctx, t, size);
+      drawPsychedelic(ctx, t, size * swell);
       continue;
     }
     // The trail stops just behind the ball's edge.
@@ -90,12 +93,18 @@ export function drawFeedbackTrails(
     if (tail === undefined || head === undefined) continue;
     if (style === 1) {
       // Comet: a soft white tail tapering to nothing.
-      fillRibbon(ctx, path, 0, size * 0.42, fade(ctx, tail, head, { h: 0, s: 0, l: 100 }, 0.75));
+      fillRibbon(
+        ctx,
+        path,
+        0,
+        size * 0.42 * swell,
+        fade(ctx, tail, head, { h: 0, s: 0, l: 100 }, 0.75),
+      );
     } else if (style === 2) {
       // Ball color: the LED's own color, with a glow.
       ctx.shadowColor = hsl(color, 0.9);
       ctx.shadowBlur = size * 0.5;
-      fillRibbon(ctx, path, 0, size * 0.5, fade(ctx, tail, head, color, 0.9));
+      fillRibbon(ctx, path, 0, size * 0.5 * swell, fade(ctx, tail, head, color, 0.9));
       ctx.shadowBlur = 0;
     } else if (style === 3) {
       // Beads: round dots in the ball's color, spaced evenly, shrinking and fading.
@@ -104,14 +113,14 @@ export function drawFeedbackTrails(
         const u = dots.length > 1 ? i / (dots.length - 1) : 1; // 0 at the tail
         ctx.fillStyle = hsl(color, 0.15 + 0.8 * u);
         ctx.beginPath();
-        ctx.arc(p.xPx, p.yPx, size * (0.04 + 0.16 * u), 0, 2 * Math.PI);
+        ctx.arc(p.xPx, p.yPx, size * (0.04 + 0.16 * u) * swell, 0, 2 * Math.PI);
         ctx.fill();
       });
     } else {
       // Neon: a wide faint halo around a thin bright core, added to the picture.
       ctx.globalCompositeOperation = 'lighter';
-      fillRibbon(ctx, path, 0, size * 0.62, fade(ctx, tail, head, color, 0.3));
-      fillRibbon(ctx, path, 0, size * 0.16, fade(ctx, tail, head, { ...color, l: 88 }, 1));
+      fillRibbon(ctx, path, 0, size * 0.62 * swell, fade(ctx, tail, head, color, 0.3));
+      fillRibbon(ctx, path, 0, size * 0.16 * swell, fade(ctx, tail, head, { ...color, l: 88 }, 1));
       ctx.globalCompositeOperation = 'source-over';
     }
   }

@@ -24,6 +24,8 @@ export interface MetricsData {
   sides: readonly [Side, Side];
   previous: PreviousRounds | null;
   tempo: Tempo;
+  /** The metronome's tempo when the round had it (SPEC 6.12), else null. */
+  bpm: number | null;
 }
 
 const percent = (v: number | null): string => (v === null ? '–' : `${(100 * v).toFixed(0)}%`);
@@ -70,7 +72,11 @@ function scoreBlock(data: MetricsData): HTMLElement {
   );
   const line = el(
     'p',
-    `${formatClock(Math.round(data.durationSec))} · best streak ${String(summary.bestStreak)}`,
+    `${formatClock(Math.round(data.durationSec))} · best streak ${String(summary.bestStreak)}${
+      data.bpm === null
+        ? ''
+        : ` · ${String(data.bpm)} BPM: on beat ${String(summary.onBeat)}, early ${String(summary.early)}, late ${String(summary.late)}`
+    }`,
     'muted mono',
   );
   const [left, right] = [summary[sides[0]], summary[sides[1]]];

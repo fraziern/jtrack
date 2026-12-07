@@ -7,6 +7,13 @@ export interface FrameEvent {
   mediaTimeSec: number;
   /** Wall-clock time of the callback (rVFC `now`), ms. For perf stats only, never physics. */
   nowMs: number;
+  /**
+   * When the frame physically happened (camera, rVFC `captureTime`) and when it is expected on
+   * screen (`expectedDisplayTime`), both on the `performance.now()` clock, ms. Only for judging a
+   * hit against the metronome's beat (SPEC 6.12), never physics.
+   */
+  captureTimeMs?: number | undefined;
+  expectedDisplayTimeMs: number;
   /** rVFC `presentedFrames`: compositor counter, used to detect missed callbacks. */
   presentedFrames: number;
   /** video.playbackRate at this frame; above 1 the compositor skips frames by design. */
@@ -81,6 +88,8 @@ export class FrameScheduler {
         frameIndex: this.frameIndex++,
         mediaTimeSec: metadata.mediaTime,
         nowMs,
+        captureTimeMs: metadata.captureTime,
+        expectedDisplayTimeMs: metadata.expectedDisplayTime,
         presentedFrames: metadata.presentedFrames,
         playbackRate: video.playbackRate,
         widthPx: metadata.width,

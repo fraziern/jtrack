@@ -1,6 +1,6 @@
 # Plan: Metronome rounds (SPEC.md §6, Later)
 
-_Planned 2026-12-04, not built. Written against the code as of that date, so check the file and function names before starting. "5.8" below is the step number proposed for it._
+_Planned 2026-12-04, built 2026-12-06 as SPEC 6.12 (the step number below, 5.8, was taken by the dashboard). Written against the code as of that date, so check the file and function names before starting. "5.8" below is the step number proposed for it._
 
 ## Context
 

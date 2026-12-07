@@ -12,7 +12,7 @@ Everything runs on your device: no video or frames leave the browser.
 - **Targets that fit your pattern:** throw a few practice throws and the app suggests two symmetrical targets. Drag to move or resize them.
 - **Instant feedback:** each throw is scored at its peak, with a target flash, score and tone on a hit and a marker on a miss.
 - **Auto-correcting targets** that shift to where you are actually throwing early in a round.
-- **Timed or untimed rounds**.
+- **Timed or untimed rounds**, optionally with a **metronome**: the targets and trails pulse on the beat, and a hit on the beat gets a ripple and bonus points.
 - **Round history** with simple trends, stored in your browser.
 - **Ball trails** in several styles, and a mirrored view.
 - **Installable and works offline** once loaded.

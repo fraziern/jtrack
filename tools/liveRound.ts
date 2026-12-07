@@ -41,7 +41,8 @@ const opt = new Map<string, string>();
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i] ?? '';
   if (!a.startsWith('--')) clips.push(a);
-  else if (a === '--round' || a === '--trial' || a === '--no-color-search') opt.set(a.slice(2), '1');
+  else if (a === '--round' || a === '--trial' || a === '--no-color-search')
+    opt.set(a.slice(2), '1');
   else if (a === '--score') opt.set('eval', 'peaks');
   else opt.set(a.slice(2), argv[++i] ?? '');
 }

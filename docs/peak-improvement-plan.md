@@ -71,24 +71,24 @@ Work on a separate git branch (experiments do not go on `main`). Keep the model 
 
 **Step 0 baselines** (current build, published `ball-416`, headless, 3 runs; matched / extra / mean error in diameters):
 
-| Clip | Matched (mean) | Extra | Mean error |
-| ---- | -------------- | ----- | ---------- |
-| L2   | 43, 42, 43 (42.7) | 0, 1, 0 | 0.16-0.21 |
-| K1   | 50, 50, 49 (49.7) | 0 | 0.08 |
-| J1   | 26, 23, 27 (25.3) | 13, 11, 12 | 0.12-0.26 |
-| G3   | 50, 50, 51 (50.3) | 4, 5, 3 | 0.12-0.13 |
-| A1   | 47, 47, 47 (47.0) | 0 | 0.08-0.12 |
+| Clip | Matched (mean)    | Extra      | Mean error |
+| ---- | ----------------- | ---------- | ---------- |
+| L2   | 43, 42, 43 (42.7) | 0, 1, 0    | 0.16-0.21  |
+| K1   | 50, 50, 49 (49.7) | 0          | 0.08       |
+| J1   | 26, 23, 27 (25.3) | 13, 11, 12 | 0.12-0.26  |
+| G3   | 50, 50, 51 (50.3) | 4, 5, 3    | 0.12-0.13  |
+| A1   | 47, 47, 47 (47.0) | 0          | 0.08-0.12  |
 
 **Step 1, restart near the apex** (`tools/apexRestarts.ts`, 3 L2 runs, 150 marks): a restart less than 0.1 s before the apex on 64% of missed marks (n=22) against 13% of found ones (n=128). On missed marks it is a detector-caused restart (14 of 15 within 0.15 s), and detector-type restarts in the 0.5 s before the apex average 3.1 against 1.05. On K1 (50 of 50) they average 0.13. The hypothesis holds.
 
 **Step 1, color search off** (`live:round --no-color-search`, 2-3 runs; matched / extra):
 
-| Clip | On (baseline) | Off |
-| ---- | ------------- | --- |
-| L2   | 42.7 / 0.3    | 50, 48, 50 (49.3) / 0, 1, 0, mean error 0.08 |
-| K1   | 49.7 / 0      | 50, 50 / 0 |
-| G3   | 50.3 / 4      | 51, 51 / 4, 5 |
-| A1   | 47.0 / 0      | 45, 45 / 1 |
+| Clip | On (baseline) | Off                                              |
+| ---- | ------------- | ------------------------------------------------ |
+| L2   | 42.7 / 0.3    | 50, 48, 50 (49.3) / 0, 1, 0, mean error 0.08     |
+| K1   | 49.7 / 0      | 50, 50 / 0                                       |
+| G3   | 50.3 / 4      | 51, 51 / 4, 5                                    |
+| A1   | 47.0 / 0      | 45, 45 / 1                                       |
 | J1   | 25.3 / 12     | 29, 26 / 6, 9 (mean error up to 0.33 in one run) |
 
 L2 reaches the target with color search off, but A1 loses 2 matches, so a blanket switch-off is not "no clip worse". Open: turn color search off automatically in dim light, and/or fix the peak detector (step 2) so blobs and restarts stop costing peaks.

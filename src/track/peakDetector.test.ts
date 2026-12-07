@@ -195,6 +195,45 @@ describe('PeakDetector: one flight', () => {
     expect(runFlight(0, 1)[0]?.samples).toBeGreaterThan(12);
   });
 
+  it('reports an apex whose clean fit only exists after it (a filter restart just before the apex)', () => {
+    // A perfect flight, apex at 0.42 s (frame 25.2), but the filter restarted (gap) every 4 frames
+    // from frame 10 to 22: the first fit with 6 points after frame 9 exists at frame 27, after the
+    // apex, and the track lost its armed state in between. The apex is inside the window, so it
+    // is still reported.
+    const detector = new PeakDetector();
+    const peaks: Peak[] = [];
+    const trail: TrailPoint[] = [];
+    for (let i = 0; i < 50; i++) {
+      const t = i / fps;
+      trail.push({
+        tSec: t,
+        ...flight(t),
+        ...(i === 0 || (i >= 10 && i <= 22 && i % 4 === 2) ? { gap: true } : {}),
+      });
+      peaks.push(...detector.update(t, [track(1, [...trail])], gPxPerS2));
+    }
+    expect(peaks).toHaveLength(1);
+    expect(peaks[0]?.tSec).toBeCloseTo(0.42, 6);
+  });
+
+  it('does not report an apex from a fall alone (the apex is not inside the fit window)', () => {
+    // The ball is only seen after its apex (restarts every 4 frames to frame 30, apex at frame
+    // 25.2): a fit of the fall extrapolates the apex, which is not a measurement of it.
+    const detector = new PeakDetector();
+    const peaks: Peak[] = [];
+    const trail: TrailPoint[] = [];
+    for (let i = 0; i < 50; i++) {
+      const t = i / fps;
+      trail.push({
+        tSec: t,
+        ...flight(t),
+        ...(i === 0 || (i >= 10 && i <= 30 && i % 4 === 2) ? { gap: true } : {}),
+      });
+      peaks.push(...detector.update(t, [track(1, [...trail])], gPxPerS2));
+    }
+    expect(peaks).toEqual([]);
+  });
+
   it('reports a second peak for a second throw of the same track', () => {
     const detector = new PeakDetector();
     const peaks: Peak[] = [];

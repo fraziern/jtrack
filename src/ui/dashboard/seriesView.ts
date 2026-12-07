@@ -67,26 +67,44 @@ export interface SeriesData {
   sides: readonly [Side, Side];
 }
 
-function charts(data: SeriesData, drops: readonly Period[]): Chart[] {
+/** How the offset charts are split: a chart per direction (a line per side) or a chart per side. */
+export type SeriesSplit = 'direction' | 'side';
+
+const offsetRules: Chart['rules'] = [
+  { at: 0, label: '0', className: 'dash-center' },
+  { at: 1, label: '+1', className: 'dash-edge' },
+  { at: -1, label: '−1', className: 'dash-edge' },
+];
+
+function offsetCharts(data: SeriesData, drops: readonly Period[], split: SeriesSplit): Chart[] {
   const extent = offsetExtent(data.throws.flatMap((t) => [t.upRadii, t.outRadii]));
-  const offsets = data.sides.map((side, i): Chart => {
-    const own = data.throws.filter((t) => t.side === side);
-    return {
-      label: i === 0 ? 'Left circle' : 'Right circle',
-      series: [
-        { className: 'dash-up', points: offsetPoints(own, (t) => t.upRadii, drops) },
-        { className: 'dash-out', points: offsetPoints(own, (t) => t.outRadii, drops) },
-      ],
-      yMin: -extent,
-      yMax: extent,
-      rules: [
-        { at: 0, label: '0', className: 'dash-center' },
-        { at: 1, label: '+1', className: 'dash-edge' },
-        { at: -1, label: '−1', className: 'dash-edge' },
-      ],
-      empty: 'no throws',
-    };
-  });
+  const base = { yMin: -extent, yMax: extent, rules: offsetRules, empty: 'no throws' };
+  const own = data.sides.map((side) => data.throws.filter((t) => t.side === side));
+  const sideClass = ['dash-left', 'dash-right'] as const;
+  if (split === 'direction') {
+    return [
+      ['Height (+ above target)', (t: RoundThrow) => t.upRadii],
+      ['Sideways (+ away from center line)', (t: RoundThrow) => t.outRadii],
+    ].map(([label, value]): Chart => ({
+      ...base,
+      label: label as string,
+      series: own.map((throws, i) => ({
+        className: sideClass[i] ?? 'dash-left',
+        points: offsetPoints(throws, value as (t: RoundThrow) => number, drops),
+      })),
+    }));
+  }
+  return own.map((throws, i): Chart => ({
+    ...base,
+    label: i === 0 ? 'Left circle' : 'Right circle',
+    series: [
+      { className: 'dash-up', points: offsetPoints(throws, (t) => t.upRadii, drops) },
+      { className: 'dash-out', points: offsetPoints(throws, (t) => t.outRadii, drops) },
+    ],
+  }));
+}
+
+function tempoChart(data: SeriesData): Chart {
   const { series, averageBpm, minBpm, maxBpm } = data.tempo;
   const yMin = Math.floor(((minBpm ?? 0) * 0.9) / 10) * 10;
   const yMax = Math.max(yMin + 20, Math.ceil(((maxBpm ?? 0) * 1.1) / 10) * 10);
@@ -100,30 +118,27 @@ function charts(data: SeriesData, drops: readonly Period[]): Chart[] {
   if (series.length > 0 && averageBpm !== null) {
     rules.push({ at: averageBpm, label: String(Math.round(averageBpm)), className: 'dash-center' });
   }
-  return [
-    ...offsets,
-    {
-      label: 'Tempo (BPM)',
-      series: [
-        {
-          className: 'dash-bpm',
-          points: series.map((p) => ({
-            tSec: p.tSec,
-            value: p.bpm,
-            run: p.run,
-            title: `${formatClock(Math.floor(p.tSec))} · ${p.bpm.toFixed(0)} BPM`,
-          })),
-        },
-      ],
-      yMin,
-      yMax,
-      rules,
-      empty: 'not enough throws in a row for a tempo line',
-    },
-  ];
+  return {
+    label: 'Tempo (BPM)',
+    series: [
+      {
+        className: 'dash-bpm',
+        points: series.map((p) => ({
+          tSec: p.tSec,
+          value: p.bpm,
+          run: p.run,
+          title: `${formatClock(Math.floor(p.tSec))} · ${p.bpm.toFixed(0)} BPM`,
+        })),
+      },
+    ],
+    yMin,
+    yMax,
+    rules,
+    empty: 'not enough throws in a row for a tempo line',
+  };
 }
 
-function draw(
+function drawChart(
   chart: Chart,
   endSec: number,
   peakTimesSec: readonly number[],
@@ -227,41 +242,76 @@ function draw(
  * section is on screen and again when its size changes.
  */
 export function renderSeries(root: HTMLElement, data: SeriesData): () => void {
-  const head = el('div', undefined, 'dash-series-head');
-  const legend = el('div', undefined, 'dash-legend');
-  for (const [className, text] of [
-    ['dash-up', 'height (+ above target)'],
-    ['dash-out', 'sideways (+ away from center line)'],
-  ] as const) {
-    const item = el('span');
-    item.append(el('i', undefined, className), document.createTextNode(text));
-    legend.append(item);
-  }
-  legend.append(
-    el(
-      'span',
-      `units: target radii; dashed lines are ±1; upright lines are peaks; shaded: drops (${String(dropSec)} s+ without a throw)`,
-      'muted',
-    ),
-  );
-  head.append(el('h3', 'Over the round'), legend);
-
   const peakTimesSec = data.throws.map((t) => t.tSec);
   const drops = dropPeriods(peakTimesSec, data.endSec);
-  const rows = charts(data, drops).map((chart) => {
-    const row = el('div', undefined, 'dash-chart');
-    const holder = el('div', undefined, 'dash-chart-plot');
-    row.append(el('h4', chart.label), holder);
-    return { chart, row, holder };
-  });
-  root.replaceChildren(head, ...rows.map((r) => r.row));
+  let split: SeriesSplit = 'direction';
+  let rows: { chart: Chart; row: HTMLElement; holder: HTMLElement }[] = [];
 
-  return () => {
+  const head = el('div', undefined, 'dash-series-head');
+  const title = el('h3', undefined, 'dash-split');
+  const tabs = (['direction', 'side'] as const).map((value) => {
+    const tab = el('button', value === 'direction' ? 'Direction' : 'Side', 'dash-split-tab');
+    tab.setAttribute('type', 'button');
+    tab.addEventListener('click', () => {
+      if (split === value) return;
+      split = value;
+      build();
+      draw();
+    });
+    return { value, tab };
+  });
+  title.append(...tabs.map((t) => t.tab));
+  const legend = el('div', undefined, 'dash-legend');
+  head.append(title, legend);
+
+  function legendItems(): void {
+    legend.replaceChildren();
+    const items =
+      split === 'direction'
+        ? ([
+            ['dash-left', 'left circle'],
+            ['dash-right', 'right circle'],
+          ] as const)
+        : ([
+            ['dash-up', 'height (+ above target)'],
+            ['dash-out', 'sideways (+ away from center line)'],
+          ] as const);
+    for (const [className, text] of items) {
+      const item = el('span');
+      item.append(el('i', undefined, className), document.createTextNode(text));
+      legend.append(item);
+    }
+    legend.append(
+      el(
+        'span',
+        `units: target radii; dashed lines are ±1; upright lines are peaks; shaded: drops (${String(dropSec)} s+ without a throw)`,
+        'muted',
+      ),
+    );
+  }
+
+  function build(): void {
+    for (const { value, tab } of tabs) {
+      tab.setAttribute('aria-pressed', String(value === split));
+      tab.classList.toggle('active', value === split);
+    }
+    legendItems();
+    rows = [...offsetCharts(data, drops, split), tempoChart(data)].map((chart) => {
+      const row = el('div', undefined, 'dash-chart');
+      const holder = el('div', undefined, 'dash-chart-plot');
+      row.append(el('h4', chart.label), holder);
+      return { chart, row, holder };
+    });
+    root.replaceChildren(head, ...rows.map((r) => r.row));
+  }
+  build();
+
+  function draw(): void {
     rows.forEach(({ chart, holder }, i) => {
       const { clientWidth, clientHeight } = holder;
       if (clientWidth <= 0 || clientHeight <= 0) return;
       holder.replaceChildren(
-        draw(
+        drawChart(
           chart,
           data.endSec,
           peakTimesSec,
@@ -272,5 +322,6 @@ export function renderSeries(root: HTMLElement, data: SeriesData): () => void {
         ),
       );
     });
-  };
+  }
+  return draw;
 }

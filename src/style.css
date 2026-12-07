@@ -135,6 +135,15 @@ body {
   pointer-events: none;
 }
 
+/* A reminder at the top of the panel (generated, so the HUD text itself stays plain). */
+.hud::before {
+  content: 'Press H to close';
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-style: italic;
+}
+
 /* The score, large, in the corner. */
 .scoreboard {
   position: absolute;
@@ -320,6 +329,8 @@ body {
   --series-up: #3987e5;
   --series-out: #d95926;
   --series-bpm: #199e70;
+  --series-left: #a77bf0;
+  --series-right: #e6b422;
 
   position: fixed;
   z-index: 20;
@@ -555,6 +566,43 @@ body {
   color: var(--series-out);
 }
 
+.dash-legend i.dash-left,
+g.dash-left {
+  color: var(--series-left);
+}
+
+.dash-legend i.dash-right,
+g.dash-right {
+  color: var(--series-right);
+}
+
+/* The two titles that choose how the offset charts split (SPEC 6.9). */
+.dash-split {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+}
+
+.dash-split-tab {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  text-underline-offset: 4px;
+}
+
+.dash-split-tab:hover {
+  color: var(--text);
+}
+
+.dash-split-tab.active {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 .dash-chart {
   flex: 1;
   min-height: 0;
@@ -701,6 +749,57 @@ g.dash-bpm {
   color: var(--muted);
 }
 
+/* The collapsible Advanced group (SPEC 6.8): its summary looks like a group heading. */
+.advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced > summary::before {
+  content: '▸';
+  display: inline-block;
+  transition: transform 120ms;
+}
+
+.advanced[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.advanced > summary:hover {
+  color: var(--text);
+}
+
+.advanced > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* A details element does not lay its children out as a flex column, so the gap is margins. */
+.advanced > * + * {
+  margin-top: 10px;
+}
+
+.advanced > h2 {
+  margin-top: 18px;
+}
+
+.advanced > .stats-text {
+  max-height: 14rem;
+  overflow: auto;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -767,6 +866,21 @@ button:hover,
 button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+button.icon-button {
+  padding: 2px 9px;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+
+button.icon-button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.source-buttons svg {
+  display: block;
 }
 
 button.primary {

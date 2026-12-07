@@ -178,18 +178,17 @@ const ranInFull = (durationSec: number, plannedSec: number): boolean =>
   durationSec >= fullRoundFrac * plannedSec;
 
 /**
- * The mean of the newest earlier rounds (oldest first) of the same length and level; null for none.
+ * The mean of the newest earlier rounds (oldest first) of the same length; null for none.
  * Rounds ended early are left out, and `durationSec` is how long this one ran: cut short, its
  * points are not compared.
  */
 export function previousRounds(
   history: readonly RoundRecord[],
   plannedSec: number,
-  difficulty: RoundRecord['difficulty'],
   durationSec: number,
 ): PreviousRounds | null {
   const like = history
-    .filter((r) => r.plannedSec === plannedSec && r.difficulty === difficulty && r.throws > 0)
+    .filter((r) => r.plannedSec === plannedSec && r.throws > 0)
     .filter((r) => ranInFull(r.durationSec, plannedSec))
     .slice(-comparedRounds);
   if (like.length === 0) return null;

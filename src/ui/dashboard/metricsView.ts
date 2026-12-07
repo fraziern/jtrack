@@ -133,7 +133,7 @@ function changeBlock(data: MetricsData): HTMLElement {
     return block(
       'Change over time',
       thirds,
-      el('p', 'No earlier round of this length and level to compare with.', 'muted dash-note'),
+      el('p', 'No earlier round of this length to compare with.', 'muted dash-note'),
     );
   }
   const rows: string[][] = [
@@ -169,7 +169,7 @@ function changeBlock(data: MetricsData): HTMLElement {
   return block(
     'Change over time',
     thirds,
-    el('p', `Against the average of ${of} of this length and level:`, 'muted dash-note'),
+    el('p', `Against the average of ${of} of this length:`, 'muted dash-note'),
     table(['', 'this', 'earlier', 'change'], rows),
   );
 }

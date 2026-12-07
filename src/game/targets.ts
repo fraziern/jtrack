@@ -32,6 +32,13 @@ export const minRadiusFrac = 0.02;
 export const maxRadiusFrac = 0.25;
 export const defaultRadiusFrac = 0.1;
 
+/** A radius kept in the slider's range; the fallback for anything that is not a number. */
+export function clampRadiusFrac(radiusFrac: unknown, fallback: number): number {
+  return typeof radiusFrac === 'number' && Number.isFinite(radiusFrac)
+    ? Math.min(maxRadiusFrac, Math.max(minRadiusFrac, radiusFrac))
+    : fallback;
+}
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
 
 /** The default: both circles in the top corners of the box, touching its top and side edges. */

@@ -6,7 +6,6 @@ const round: RoundRecord = {
   endedAtMs: 1_700_000_000_000,
   durationSec: 60,
   plannedSec: 60,
-  difficulty: 'hard',
   points: 90,
   hits: 7,
   throws: 9,

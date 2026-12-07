@@ -103,17 +103,16 @@ describe('previousRounds', () => {
     endedAtMs: 0,
     durationSec: plannedSec,
     plannedSec,
-    difficulty: 'medium',
     points,
     hits: 5,
     throws: 10,
     bestStreak: 3,
   });
 
-  it('averages the newest five of the same length and level', () => {
+  it('averages the newest five of the same length', () => {
     const history = [1000, 100, 200, 300, 400, 500].map((p) => record(p));
-    history.push(record(9999, 30), { ...record(9999), difficulty: 'hard' });
-    expect(previousRounds(history, 60, 'medium', 60)).toEqual({
+    history.push(record(9999, 30));
+    expect(previousRounds(history, 60, 60)).toEqual({
       rounds: 5,
       points: 300,
       accuracy: 0.5,
@@ -124,12 +123,12 @@ describe('previousRounds', () => {
 
   it('leaves out earlier rounds ended early, and the points of one cut short now', () => {
     const history = [record(100), { ...record(5), durationSec: 5 }];
-    expect(previousRounds(history, 60, 'medium', 60)).toMatchObject({ rounds: 1, points: 100 });
-    expect(previousRounds(history, 60, 'medium', 5)).toMatchObject({ rounds: 1, points: null });
+    expect(previousRounds(history, 60, 60)).toMatchObject({ rounds: 1, points: 100 });
+    expect(previousRounds(history, 60, 5)).toMatchObject({ rounds: 1, points: null });
   });
 
   it('does not compare the totals of untimed runs, and is null with nothing alike', () => {
-    expect(previousRounds([record(100, 0)], 0, 'medium', 40)?.points).toBeNull();
-    expect(previousRounds([record(100)], 90, 'medium', 90)).toBeNull();
+    expect(previousRounds([record(100, 0)], 0, 40)?.points).toBeNull();
+    expect(previousRounds([record(100)], 90, 90)).toBeNull();
   });
 });

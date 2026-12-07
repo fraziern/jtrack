@@ -1,6 +1,5 @@
 import { formatClock } from '../game/drill';
 import { accuracyOf, summarizeHistory, type RoundRecord } from '../game/history';
-import { presetLabels } from '../game/presets';
 
 /** How many of the newest rounds the chart and the table show. */
 export const shownRounds = 30;
@@ -89,7 +88,7 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
 
   const table = el('table', undefined, 'history-table mono');
   const head = table.createTHead().insertRow();
-  for (const h of ['when', 'length', 'level', 'points', 'hit', 'streak']) {
+  for (const h of ['when', 'length', 'points', 'hit', 'streak']) {
     head.append(el('th', h));
   }
   const body = table.createTBody();
@@ -106,7 +105,6 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
       r.plannedSec === 0
         ? `${formatClock(Math.round(r.durationSec))} (open)`
         : formatClock(r.plannedSec),
-      presetLabels[r.difficulty],
       String(r.points),
       `${String(r.hits)}/${String(r.throws)} ${pct(acc)}`,
       String(r.bestStreak),

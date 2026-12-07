@@ -15,7 +15,6 @@ const round = (over: Partial<RoundRecord> = {}): RoundRecord => ({
   endedAtMs: 1_700_000_000_000,
   durationSec: 60,
   plannedSec: 60,
-  difficulty: 'medium',
   points: 100,
   hits: 8,
   throws: 10,
@@ -45,7 +44,6 @@ describe('parseHistory / serializeHistory', () => {
       records: [
         round({ points: 1 }),
         { ...round(), points: 'lots' },
-        { ...round(), difficulty: 'impossible' },
         { ...round(), hits: 11 }, // more hits than throws
         { ...round(), throws: -1 },
         null,

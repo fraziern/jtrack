@@ -3,8 +3,6 @@
  * storage; `ui/historyStore.ts` reads and writes the text. The wall-clock time (`endedAtMs`) only
  * labels a record; no physics uses it. A bad save gives an empty history, never an error.
  */
-import { isPresetId, type PresetId } from './presets';
-
 export const historyVersion = 1;
 /** The most rounds kept; the oldest are dropped. */
 export const maxRecords = 200;
@@ -16,7 +14,6 @@ export interface RoundRecord {
   durationSec: number;
   /** The length it was set to, 0 for an untimed run. */
   plannedSec: number;
-  difficulty: PresetId;
   points: number;
   hits: number;
   throws: number;
@@ -34,12 +31,11 @@ const count = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 
 function parseRecord(v: unknown): RoundRecord | null {
   if (!isRecord(v)) return null;
-  const { endedAtMs, durationSec, plannedSec, difficulty, points, hits, throws, bestStreak } = v;
+  const { endedAtMs, durationSec, plannedSec, points, hits, throws, bestStreak } = v;
   if (!count(endedAtMs) || !count(durationSec) || !count(plannedSec)) return null;
-  if (!isPresetId(difficulty)) return null;
   if (!count(points) || !count(hits) || !count(throws) || !count(bestStreak)) return null;
   if (hits > throws) return null;
-  return { endedAtMs, durationSec, plannedSec, difficulty, points, hits, throws, bestStreak };
+  return { endedAtMs, durationSec, plannedSec, points, hits, throws, bestStreak };
 }
 
 /** The saved rounds, oldest first. Unreadable text, another version or a bad record is skipped. */

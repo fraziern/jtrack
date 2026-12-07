@@ -9,9 +9,9 @@ describe('settingsStore', () => {
       getItem: (k: string) => data.get(k) ?? null,
       setItem: (k: string, v: string) => void data.set(k, v),
     };
-    saveSettings({ ...defaultSettings, mirror: false, difficulty: 'easy' }, storage);
+    saveSettings({ ...defaultSettings, mirror: false, radiusFrac: 0.2 }, storage);
     expect(data.has(settingsKey)).toBe(true);
-    expect(loadSettings(storage)).toMatchObject({ mirror: false, difficulty: 'easy' });
+    expect(loadSettings(storage)).toMatchObject({ mirror: false, radiusFrac: 0.2 });
   });
 
   it('does not fail when the storage throws or is missing', () => {

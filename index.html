@@ -66,100 +66,12 @@
 
     <aside id="settings" class="drawer" aria-label="Settings">
       <section class="group">
-        <h2>Source</h2>
-        <label class="row">
-          <span>Input</span>
-          <select id="source-select">
-            <option value="" disabled hidden>—</option>
-            <option value="file">Clip</option>
-            <option value="camera">Camera</option>
-          </select>
-        </label>
-        <label class="button file-button">
-          Open clip…
-          <input id="file-input" type="file" accept="video/*" hidden />
-        </label>
-      </section>
-
-      <section class="group">
-        <h2>Display</h2>
-        <label class="switch"
-          ><input id="mirror-toggle" type="checkbox" checked /><span>Mirror</span></label
-        >
-        <label class="row" title="The tail that follows each ball in flight">
-          <span>Trails</span>
-          <select id="trail-select"></select>
-        </label>
-        <label
-          class="row"
-          title="What the big score counts: the points of each throw, or 1 for each hit"
-        >
-          <span>Score</span>
-          <select id="score-mode-select">
-            <option value="points">Points</option>
-            <option value="hits">Hits only</option>
-          </select>
-        </label>
-        <label class="switch" title="A tone for each hit, higher for a better score"
-          ><input id="sound-toggle" type="checkbox" checked /><span>Sound</span></label
-        >
-      </section>
-
-      <section class="group">
-        <h2>Targets</h2>
-        <label
-          class="switch"
-          title="Optional: show the pattern box that the targets hang on. Drag in empty space to draw it, drag an edge or corner to resize, drag inside to move. Without one, Suggest targets makes one from your practice throws"
-          ><input id="box-toggle" type="checkbox" /><span>Pattern box</span></label
-        >
-        <label
-          class="switch"
-          title="Show the two targets (Suggest targets makes them). Drag either circle to move both, or its edge to resize them; Shift-drag anywhere shifts both across the screen. Switch the pattern box off to drag"
-          ><input id="targets-toggle" type="checkbox" /><span>Targets</span></label
-        >
-        <label
-          class="switch"
-          title="Early in each round or untimed run, and again after a drop (2 s without a throw), shift both targets to fit where your throws peak, and score those throws again"
-          ><input id="auto-correct-toggle" type="checkbox" checked /><span
-            >Auto-correct targets</span
-          ></label
-        >
-        <label
-          class="row"
-          title="Easy, Medium or Hard: each keeps the radius you set for it with the Radius slider"
-        >
-          <span>Difficulty</span>
-          <select id="difficulty-select"></select>
-        </label>
-        <label class="row stack" title="Target radius, in percent of the pattern box width">
-          <span>Radius</span>
-          <input
-            id="radius-slider"
-            type="range"
-            min="2"
-            max="25"
-            step="0.5"
-            value="10"
-            aria-label="Target radius"
-          />
-        </label>
-        <div class="buttons">
-          <button id="box-clear-button" type="button">Clear box</button>
-          <button id="targets-reset-button" type="button">Reset targets</button>
-        </div>
-      </section>
-
-      <section class="group">
         <h2>Practice</h2>
         <label
           class="switch"
           title="Practice: throws are not scored; each apex leaves a dot that fades, to see where your throws peak (key: P)"
           ><input id="practice-toggle" type="checkbox" /><span>Practice</span></label
         >
-        <label class="row stack" title="How long a practice dot stays, in seconds">
-          <span>Trail <span id="fade-label" class="mono muted">30 s</span></span>
-          <input id="fade-slider" type="range" min="5" max="120" step="5" value="30" />
-        </label>
         <div class="buttons">
           <button
             id="suggest-button"
@@ -193,6 +105,126 @@
       </section>
 
       <section class="group">
+        <h2>Display</h2>
+        <div class="row">
+          <label
+            class="switch"
+            title="Show the two targets (Suggest targets makes them). Drag either circle to move both, or its edge to resize them; Shift-drag anywhere shifts both across the screen. Switch the pattern box off to drag"
+            ><input id="targets-toggle" type="checkbox" /><span>Targets</span></label
+          >
+          <button
+            id="targets-reset-button"
+            type="button"
+            class="icon-button"
+            title="Reset targets to their default place and size"
+            aria-label="Reset targets"
+          >
+            ↺
+          </button>
+        </div>
+        <label class="switch"
+          ><input id="mirror-toggle" type="checkbox" checked /><span>Mirror</span></label
+        >
+        <label class="row" title="The tail that follows each ball in flight">
+          <span>Trails</span>
+          <select id="trail-select"></select>
+        </label>
+        <label
+          class="row"
+          title="What the big score counts: the points of each throw, or 1 for each hit"
+        >
+          <span>Score</span>
+          <select id="score-mode-select">
+            <option value="points">Points</option>
+            <option value="hits">Hits only</option>
+          </select>
+        </label>
+        <label class="switch" title="A tone for each hit, higher for a better score"
+          ><input id="sound-toggle" type="checkbox" checked /><span>Sound</span></label
+        >
+      </section>
+
+      <section class="group">
+        <h2>Source</h2>
+        <div class="buttons source-buttons">
+          <button
+            id="clip-button"
+            type="button"
+            class="icon-button"
+            aria-pressed="false"
+            title="Video clip: play the last clip you opened, or open one (you can also drop a video on the page)"
+            aria-label="Video clip"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path
+                d="M4 5h16v14H4zM4 9h16M4 15h16M8 5v4M12 5v4M16 5v4M8 15v4M12 15v4M16 15v4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            id="camera-button"
+            type="button"
+            class="icon-button"
+            aria-pressed="false"
+            title="Camera: use the webcam"
+            aria-label="Camera"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path
+                d="M3 8h4l1.5-2h7L17 8h4v11H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <input id="file-input" type="file" accept="video/*" hidden />
+        </div>
+      </section>
+
+      <!-- Less-used settings (SPEC 6.8): closed until opened. -->
+      <details id="advanced" class="group advanced">
+        <summary>Advanced</summary>
+        <label
+          class="switch"
+          title="Optional: show the pattern box that the targets hang on. Drag in empty space to draw it, drag an edge or corner to resize, drag inside to move. Without one, Suggest targets makes one from your practice throws"
+          ><input id="box-toggle" type="checkbox" /><span>Pattern box</span></label
+        >
+        <label
+          class="switch"
+          title="Early in each round or untimed run, and again after a drop (2 s without a throw), shift both targets to fit where your throws peak, and score those throws again"
+          ><input id="auto-correct-toggle" type="checkbox" checked /><span
+            >Auto-correct targets</span
+          ></label
+        >
+        <label
+          class="row stack"
+          title="Target radius, in percent of the pattern box width. Usually you resize by dragging a circle's edge"
+        >
+          <span>Target radius</span>
+          <input
+            id="radius-slider"
+            type="range"
+            min="2"
+            max="25"
+            step="0.5"
+            value="10"
+            aria-label="Target radius"
+          />
+        </label>
+        <label class="row stack" title="How long a practice dot stays, in seconds">
+          <span>Practice dots fade <span id="fade-label" class="mono muted">30 s</span></span>
+          <input id="fade-slider" type="range" min="5" max="120" step="5" value="30" />
+        </label>
+        <div class="buttons">
+          <button id="box-clear-button" type="button">Clear box</button>
+        </div>
+
         <h2>Detection</h2>
         <label class="switch" title="Frame rate, timings and tracks (key: H)"
           ><input id="hud-toggle" type="checkbox" /><span>Tracker HUD</span></label
@@ -231,13 +263,11 @@
         >
           Save track log
         </button>
-      </section>
 
-      <section class="group">
         <h2>Session</h2>
         <pre id="stats-text" class="mono stats-text"></pre>
         <button id="stats-reset" type="button">Reset stats</button>
-      </section>
+      </details>
     </aside>
 
     <footer id="transport" class="transport" aria-label="Playback">

@@ -8,15 +8,7 @@ import { defaultTrailStyle, isTrailStyle, type TrailStyle } from './trailShape';
 import { isScoreMode, type ScoreMode } from './stats';
 import type { PatternBox } from './patternBox';
 import { clampFadeSec, defaultFadeSec } from './practice';
-import {
-  clampPresetRadius,
-  defaultPreset,
-  defaultPresetRadii,
-  isPresetId,
-  parsePresetRadii,
-  type PresetId,
-  type PresetRadii,
-} from './presets';
+import { clampRadiusFrac, defaultRadiusFrac } from './targets';
 
 export const settingsVersion = 1;
 
@@ -41,10 +33,8 @@ export interface Settings {
   box: SavedBox | null;
   /** The target (`Target` without the radius): half-box widths from the center line, box heights from the top. Null while it was never made or moved (the default is then rebuilt from the box). */
   target: { xFrac: number; yFrac: number } | null;
-  /** The difficulty preset the Radius slider edits (SPEC 5.3); the target radius is that preset's. */
-  difficulty: PresetId;
-  /** Each preset's radius, in box widths: set with the slider, remembered. */
-  presetRadii: PresetRadii;
+  /** The target radius, in box widths: set by dragging a circle's edge or with the slider. */
+  radiusFrac: number;
   /** The feedback trail look, 0 for none (SPEC 5.5). */
   trailStyle: TrailStyle;
   /** The timed drill's length in seconds, 0 for none (SPEC 5.4). */
@@ -69,8 +59,7 @@ export const defaultSettings: Settings = {
   targetsVisible: false,
   box: null,
   target: null,
-  difficulty: defaultPreset,
-  presetRadii: defaultPresetRadii,
+  radiusFrac: defaultRadiusFrac,
   trailStyle: defaultTrailStyle,
   drillSec: defaultDrillSec,
   scoreMode: 'points',
@@ -101,6 +90,17 @@ function parseBox(v: unknown): SavedBox | null {
  * Settings from stored text. Anything unreadable (bad JSON, another version, a field of the wrong
  * type) gives the defaults for that field, never an error: a bad save must not stop the app.
  */
+/**
+ * The saved radius. Setups from before 6.10 kept one radius per difficulty preset: take the
+ * selected preset's, or the one `radiusFrac` of the oldest saves.
+ */
+function savedRadius(raw: Record<string, unknown>): unknown {
+  if (raw.radiusFrac !== undefined) return raw.radiusFrac;
+  const radii = raw.presetRadii;
+  if (isRecord(radii) && typeof raw.difficulty === 'string') return radii[raw.difficulty];
+  return undefined;
+}
+
 export function parseSettings(text: string | null): Settings {
   if (text === null) return defaultSettings;
   let raw: unknown;
@@ -127,14 +127,7 @@ export function parseSettings(text: string | null): Settings {
       Math.abs(target.yFrac) <= maxTargetFrac
         ? { xFrac: target.xFrac, yFrac: target.yFrac }
         : null,
-    difficulty: isPresetId(raw.difficulty) ? raw.difficulty : defaultPreset,
-    presetRadii: parsePresetRadii(
-      raw.presetRadii ??
-        // Saved before presets had memory: the one radius was the medium preset.
-        (finite(raw.radiusFrac)
-          ? { medium: clampPresetRadius(raw.radiusFrac, defaultPresetRadii.medium) }
-          : null),
-    ),
+    radiusFrac: clampRadiusFrac(savedRadius(raw), defaultRadiusFrac),
     trailStyle: isTrailStyle(raw.trailStyle) ? raw.trailStyle : defaultTrailStyle,
     drillSec: parseDrillSec(raw.drillSec),
     scoreMode: isScoreMode(raw.scoreMode) ? raw.scoreMode : defaultSettings.scoreMode,

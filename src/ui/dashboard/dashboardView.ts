@@ -22,7 +22,6 @@ export interface DashboardData {
   durationSec: number;
   /** The length it was set to, 0 for an untimed run. */
   plannedSec: number;
-  difficulty: RoundRecord['difficulty'];
   /** The saved rounds from before this one. */
   history: readonly RoundRecord[];
   summary: StatsSummary;
@@ -60,7 +59,7 @@ export class Dashboard {
       endSec,
       sides,
       tempo,
-      previous: previousRounds(data.history, data.plannedSec, data.difficulty, data.durationSec),
+      previous: previousRounds(data.history, data.plannedSec, data.durationSec),
     });
     this.drawSeries = renderSeries(series, { throws: data.throws, endSec, tempo, sides });
     this.observer?.disconnect();

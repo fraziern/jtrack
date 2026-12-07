@@ -39,13 +39,6 @@ import {
   autoBox,
   suggestSetup,
 } from './game/practice';
-import {
-  formatRadiusPercent,
-  isPresetId,
-  presetIds,
-  presetLabels,
-  type PresetId,
-} from './game/presets';
 import { drillLabel, drillLengthsSec, formatClock, parseDrillSec } from './game/drill';
 import { addRecord, type RoundRecord } from './game/history';
 import { RoundTimeline, roundThrow, type RoundThrow } from './game/roundLog';
@@ -95,17 +88,14 @@ const transport = byId('transport', HTMLElement);
 transport.hidden = true; // only a clip has a playback bar
 const canvas = byId('video-canvas', HTMLCanvasElement);
 const fileInput = byId('file-input', HTMLInputElement);
-const sourceSelect = byId('source-select', HTMLSelectElement);
+const clipButton = byId('clip-button', HTMLButtonElement);
+const cameraButton = byId('camera-button', HTMLButtonElement);
 const mirrorToggle = byId('mirror-toggle', HTMLInputElement);
-const idleMessage = stageMessageText.textContent.trim();
 /** The setup saved by the last session (SPEC 5.1). */
 const saved = loadSettings();
 mirrorToggle.checked = saved.mirror;
 /** The source of the last activation, or the saved one until something is chosen. */
 let lastSourceKind: SourceKind | null = saved.source;
-/** The difficulty presets (SPEC 5.3): each keeps the radius the slider last gave it. */
-const presetRadii = { ...saved.presetRadii };
-let difficulty: PresetId = saved.difficulty;
 /** Declared here, before anything that can call `persistSoon` (enabling an editor fires `onChange`). */
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -427,12 +417,7 @@ const targetsToggle = byId('targets-toggle', HTMLInputElement);
 const radiusSlider = byId('radius-slider', HTMLInputElement);
 const targetInput = new TargetInput(canvas, targets, () => videoCanvas.mirrored);
 targetInput.onChange = () => {
-  // An edge drag changed the radius: it edits the selected preset, like the slider.
-  if (Math.abs(targets.radiusFrac - presetRadii[difficulty]) > 1e-9) {
-    presetRadii[difficulty] = targets.radiusFrac;
-    radiusSlider.value = String(targets.radiusFrac * 100);
-    showDifficulty(false);
-  }
+  radiusSlider.value = String(targets.radiusFrac * 100); // an edge drag changed the radius
   videoCanvas.draw();
   persistSoon();
 };
@@ -464,7 +449,7 @@ if (saved.box !== null) {
 }
 boxToggle.checked = saved.boxVisible;
 targetsToggle.checked = saved.targetsVisible;
-targets.setRadiusFrac(presetRadii[difficulty]);
+targets.setRadiusFrac(saved.radiusFrac);
 if (saved.target !== null) targets.setTarget(saved.target);
 updateEditing();
 
@@ -487,8 +472,7 @@ function currentSettings(): Settings {
         ? null
         : { ...box, frameWidthPx: frame.widthPx, frameHeightPx: frame.heightPx },
     target: targets.place,
-    difficulty,
-    presetRadii: { ...presetRadii },
+    radiusFrac: targets.radiusFrac,
     trailFadeSec,
     autoCorrect: autoCorrectToggle.checked,
   };
@@ -511,31 +495,8 @@ addEventListener('visibilitychange', () => {
 radiusSlider.min = String(minRadiusFrac * 100);
 radiusSlider.value = String(targets.radiusFrac * 100); // a reload may have restored an old value
 radiusSlider.max = String(maxRadiusFrac * 100);
-// Difficulty presets (SPEC 5.3): the menu picks a preset and the slider sets that preset's radius,
-// which is remembered. The options show each radius.
-const difficultySelect = byId('difficulty-select', HTMLSelectElement);
-for (const id of presetIds) difficultySelect.add(new Option(presetLabels[id], id));
-function showDifficulty(moveSlider = true): void {
-  for (const option of difficultySelect.options) {
-    if (!isPresetId(option.value)) continue;
-    option.text = `${presetLabels[option.value]} (${formatRadiusPercent(presetRadii[option.value])})`;
-  }
-  difficultySelect.value = difficulty;
-  if (moveSlider) radiusSlider.value = String(presetRadii[difficulty] * 100); // not mid-drag
-}
-showDifficulty();
-difficultySelect.addEventListener('change', () => {
-  if (!isPresetId(difficultySelect.value)) return;
-  difficulty = difficultySelect.value;
-  targets.setRadiusFrac(presetRadii[difficulty]);
-  showDifficulty();
-  videoCanvas.draw();
-  persistSoon();
-});
 radiusSlider.addEventListener('input', () => {
   targets.setRadiusFrac(Number(radiusSlider.value) / 100);
-  presetRadii[difficulty] = targets.radiusFrac; // the slider sets the selected preset
-  showDifficulty(false);
   videoCanvas.draw();
   persistSoon();
 });
@@ -716,8 +677,6 @@ let roundStartMs = 0;
 let roundTotalSec = 0;
 /** The length the round was set to, 0 for an untimed run. */
 let roundPlannedSec = 0;
-/** The level the round began at (the setting may change before the dashboard shows). */
-let roundDifficulty: PresetId = difficulty;
 /** The saved rounds (SPEC 5.6), oldest first. */
 let history = loadHistory();
 /** The history button works once there is a round to show. */
@@ -731,7 +690,6 @@ function recordRound(summary: StatsSummary): void {
     endedAtMs: Date.now(), // labels the record only; no physics uses it
     durationSec: roundTotalSec,
     plannedSec: roundPlannedSec,
-    difficulty: roundDifficulty,
     points: summary.totalScore,
     hits: summary.hits,
     throws: summary.scored,
@@ -754,7 +712,6 @@ function showDrillSummary(): void {
     endSec: roundEndSec,
     durationSec: roundTotalSec,
     plannedSec: roundPlannedSec,
-    difficulty: roundDifficulty,
     history: earlier,
     summary,
     mode: scoreModeNow(),
@@ -774,7 +731,6 @@ function beginDrill(): void {
   const seconds = drillSec();
   roundStartMs = performance.now();
   roundPlannedSec = seconds;
-  roundDifficulty = difficulty;
   roundTimeline.reset();
   // Not if the pattern box was brought up during the countdown: the setup is being changed.
   if (autoCorrectToggle.checked && !boxToggle.checked) autoCorrector.arm();
@@ -1380,10 +1336,10 @@ function deactivate(): void {
 async function activate(source: FrameSource, start: () => Promise<VideoInfo>): Promise<void> {
   deactivate();
   activeSource = source;
-  sourceSelect.value = source.kind;
+  syncSourceButtons(source.kind);
   showMessage(source.kind === 'camera' ? 'Starting camera…' : 'Loading…', false);
   try {
-    const info = await start();
+    await start();
     if (activeSource !== source) return; // switched away while starting
     lastSourceKind = source.kind;
     persistSoon();
@@ -1396,7 +1352,6 @@ async function activate(source: FrameSource, start: () => Promise<VideoInfo>): P
     stageMessage.hidden = true;
     transport.hidden = source.kind !== 'file'; // a camera has nothing to play or seek
     canvas.hidden = false;
-    canvas.title = `${info.name} — ${String(info.widthPx)}×${String(info.heightPx)}`;
   } catch (err) {
     if (err instanceof LoadSupersededError) return; // a newer start owns the UI now
     if (activeSource !== source) return;
@@ -1418,30 +1373,39 @@ function openClip(load: () => Promise<VideoInfo>): Promise<void> {
 cameraSource.onEnded = () => {
   if (activeSource !== cameraSource) return;
   deactivate();
-  showSourceError('The camera stopped (unplugged, or permission revoked). Choose Camera to retry.');
+  showSourceError(
+    'The camera stopped (unplugged, or permission revoked). Press the camera button to retry.',
+  );
 };
 
-/**
- * Shows an error with no source active. The select shows the blank option, so choosing
- * Camera (retry) or Clip (resume the last clip) is a real change and fires `change`.
- */
+/** Shows an error with no source active: neither source button is pressed. */
 function showSourceError(text: string): void {
   lastSourceKind = null; // do not retry a source that just failed on every reload
   persistSoon();
-  sourceSelect.value = '';
+  syncSourceButtons(null);
   showMessage(text, true);
 }
 
-sourceSelect.addEventListener('change', () => {
-  if (sourceSelect.value === 'camera') {
-    trackLog.clear(); // the log would otherwise still hold the clip's records
-    void activate(cameraSource, () => cameraSource.start());
-  } else if (loadedClip !== null) {
+/** The pressed one of the Clip and Camera buttons is the active source (SPEC 6.11). */
+function syncSourceButtons(kind: SourceKind | null): void {
+  clipButton.setAttribute('aria-pressed', String(kind === 'file'));
+  cameraButton.setAttribute('aria-pressed', String(kind === 'camera'));
+}
+
+cameraButton.addEventListener('click', () => {
+  if (activeSource === cameraSource) return;
+  trackLog.clear(); // the log would otherwise still hold the clip's records
+  void activate(cameraSource, () => cameraSource.start());
+});
+
+// The clip button goes back to the clip that was open when the camera (or an error) took over;
+// with the clip already showing, or none opened yet, it opens the file dialog.
+clipButton.addEventListener('click', () => {
+  if (loadedClip !== null && activeSource !== fileSource) {
     const clip = loadedClip;
     void activate(fileSource, () => Promise.resolve(clip));
   } else {
-    deactivate();
-    showMessage(idleMessage, false);
+    fileInput.click();
   }
 });
 
@@ -1480,6 +1444,14 @@ if (import.meta.env.DEV) {
     if (url.origin === location.origin) void openClip(() => fileSource.loadUrl(url.href));
     else showMessage('?clip= must be a same-origin path (no external URLs).', true);
   }
+}
+
+// Dev only: ?demodash shows the round dashboard with made-up data, no round needed.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('demodash')) {
+  void import('./dev/demoRound').then(({ demoRound }) => {
+    drillSummaryEl.hidden = false; // first: the charts are drawn at their size on screen
+    dashboard.show(demoRound(videoCanvas.mirrored));
+  });
 }
 
 // A reload goes back to the camera if that was the source (a clip cannot be reopened by itself).

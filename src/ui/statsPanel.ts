@@ -39,7 +39,23 @@ export function statsRows(summary: StatsSummary, mirrored: boolean): [string, st
     ['right circle', sideText(onScreen('right'))],
     ['height spread', spread],
     ['height offset', bias],
+    ...tempoRows(summary),
   ];
+}
+
+/** Throws scored against the metronome (SPEC 5.10): none when it was off. */
+const metronomeThrows = (s: StatsSummary): number => s.onTempo + s.fast + s.slow;
+
+function tempoRows(summary: StatsSummary): [string, string][] {
+  if (metronomeThrows(summary) === 0) return [];
+  return [
+    ['on tempo', String(summary.onTempo)],
+    ['fast · slow', `${String(summary.fast)} · ${String(summary.slow)}`],
+  ];
+}
+
+function tempoDetail(summary: StatsSummary): string {
+  return metronomeThrows(summary) === 0 ? '' : ` · on tempo ${String(summary.onTempo)}`;
 }
 
 /** The corner score (SPEC 6.4): the number, the left/right breakout as drawn, and the detail line. */
@@ -57,7 +73,7 @@ export function scoreboardText(
     detail:
       summary.scored === 0
         ? ''
-        : `${String(summary.hits)}/${String(summary.scored)} hit · streak ${String(summary.streak)}`,
+        : `${String(summary.hits)}/${String(summary.scored)} hit · streak ${String(summary.streak)}${tempoDetail(summary)}`,
   };
 }
 

@@ -12,6 +12,11 @@ export class AudioFeedback {
   enabled = true;
   private ctx: AudioContext | null = null;
 
+  /** The running context, or null before the first gesture (or without WebAudio). */
+  get context(): AudioContext | null {
+    return this.ctx?.state === 'running' ? this.ctx : null;
+  }
+
   /** Call from a user gesture. Safe to call again. */
   unlock(): void {
     if (this.ctx === null) {

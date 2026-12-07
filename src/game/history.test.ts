@@ -111,3 +111,21 @@ describe('summarizeHistory', () => {
     expect(s?.meanAccuracy).toBeCloseTo(0.8);
   });
 });
+
+describe('metronome rounds', () => {
+  it('keeps the metronome fields and parses old records without them', () => {
+    const base = {
+      endedAtMs: 1,
+      durationSec: 60,
+      plannedSec: 60,
+      points: 100,
+      hits: 5,
+      throws: 6,
+      bestStreak: 3,
+    };
+    const withM = { ...base, metronome: { bpm: 120, onTempo: 3, fast: 1, slow: 0 } };
+    const parsed = parseHistory(serializeHistory([base, withM]));
+    expect(parsed[0]?.metronome).toBeUndefined();
+    expect(parsed[1]?.metronome).toEqual({ bpm: 120, onTempo: 3, fast: 1, slow: 0 });
+  });
+});

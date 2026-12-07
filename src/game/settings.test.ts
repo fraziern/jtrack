@@ -17,6 +17,12 @@ const full: Settings = {
   colorSearch: false,
   trailFadeSec: 45,
   autoCorrect: false,
+  metronomeOn: true,
+  bpm: 150,
+  metronomePulse: false,
+  metronomeRipple: false,
+  metronomeTail: false,
+  arcadePopups: false,
 };
 
 describe('settings', () => {
@@ -50,6 +56,19 @@ describe('settings', () => {
     expect(parseSettings(JSON.stringify({ version: 2, autoCorrect: false })).autoCorrect).toBe(
       false,
     );
+  });
+
+  it('has the metronome off at 120 BPM with its effects on, and clamps the BPM', () => {
+    const got = parseSettings(JSON.stringify({ version: 2 }));
+    expect(got).toMatchObject({
+      metronomeOn: false,
+      bpm: 120,
+      metronomePulse: true,
+      metronomeRipple: true,
+      metronomeTail: true,
+    });
+    expect(parseSettings(JSON.stringify({ version: 2, bpm: 9999 })).bpm).toBe(300);
+    expect(parseSettings(JSON.stringify({ version: 2, bpm: 'fast' })).bpm).toBe(120);
   });
 
   it('rejects a box with a missing or non-positive frame or a non-finite number', () => {

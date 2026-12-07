@@ -1071,3 +1071,90 @@ body.drawer-shown .transport {
     right: 14px;
   }
 }
+
+/* Arcade popups (SPEC 5.11): big colorful messages that rise from the bottom and fade. */
+.arcade {
+  --arcade-sec: 1.8s; /* keep equal to popupLifeMs in ui/arcadePopups.ts */
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 60%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+.arcade-popup {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  white-space: nowrap;
+  font:
+    900 italic clamp(2.5rem, 9vmin, 6rem) / 1 'Arial Black',
+    Impact,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.02em;
+  background: linear-gradient(180deg, var(--arcade-top), var(--arcade-bottom));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.08em var(--arcade-edge);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0.06em 0 var(--arcade-edge)) drop-shadow(0 0 0.35em var(--arcade-glow));
+  transform: translate(-50%, 0) rotate(var(--arcade-tilt, 0deg));
+  opacity: 0;
+  animation: arcade-rise var(--arcade-sec) cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+.arcade-tosses {
+  --arcade-top: #b6f7ff;
+  --arcade-bottom: #1ea0ff;
+  --arcade-edge: #06285c;
+  --arcade-glow: #4cc3ff;
+}
+.arcade-streak {
+  --arcade-top: #ffd0f0;
+  --arcade-bottom: #ff2fa0;
+  --arcade-edge: #55003a;
+  --arcade-glow: #ff62c0;
+}
+.arcade-groove {
+  --arcade-top: #d6ffb0;
+  --arcade-bottom: #22d05a;
+  --arcade-edge: #08400f;
+  --arcade-glow: #7dff7a;
+}
+@keyframes arcade-rise {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--arcade-dx, 0px)), 0) scale(0.4)
+      rotate(var(--arcade-tilt, 0deg));
+  }
+  12% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--arcade-dx, 0px)), -4vh) scale(1.25)
+      rotate(var(--arcade-tilt, 0deg));
+  }
+  25% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--arcade-dx, 0px)), -8vh) scale(1)
+      rotate(var(--arcade-tilt, 0deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--arcade-dx, 0px)), -42vh) scale(1)
+      rotate(var(--arcade-tilt, 0deg));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arcade-popup {
+    animation-name: arcade-fade;
+  }
+  @keyframes arcade-fade {
+    0%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}

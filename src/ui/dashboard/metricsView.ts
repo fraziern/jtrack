@@ -1,6 +1,7 @@
 /** The dashboard's numbers (SPEC 5.8): score, spread, change over time and tempo. */
 import { formatClock } from '../../game/drill';
 import type { Side } from '../../game/hits';
+import { metronomeMetrics } from '../../game/metronome';
 import {
   firstAndLastThird,
   sideSpread,
@@ -24,6 +25,8 @@ export interface MetricsData {
   sides: readonly [Side, Side];
   previous: PreviousRounds | null;
   tempo: Tempo;
+  /** The metronome's BPM when the round had it (SPEC 5.10). */
+  metronomeBpm?: number;
 }
 
 const percent = (v: number | null): string => (v === null ? '–' : `${(100 * v).toFixed(0)}%`);
@@ -192,9 +195,38 @@ function tempoBlock(tempo: Tempo): HTMLElement {
   );
 }
 
+/** How well the throw rate matched the metronome (SPEC 5.10). */
+function metronomeBlock(data: MetricsData, bpm: number): HTMLElement {
+  const m = metronomeMetrics(
+    data.throws.map((t) => t.tSec).sort((a, b) => a - b),
+    bpm,
+  );
+  const { onTempo, fast, slow } = data.summary;
+  const error = m.errorPct === null ? '–' : `${m.errorPct > 0 ? '+' : ''}${m.errorPct.toFixed(1)}%`;
+  return block(
+    'Metronome',
+    table(
+      ['', ''],
+      [
+        ['metronome', `${String(bpm)} BPM`],
+        ['your average', whole(m.averageBpm)],
+        ['off by', error],
+        [
+          'steadiness',
+          m.variation === null ? '–' : `${(100 * m.variation).toFixed(0)}% gap variation`,
+        ],
+        ['on tempo', `${String(onTempo)} throws (${percent(m.onTempoShare)})`],
+        ['fast · slow', `${String(fast)} · ${String(slow)}`],
+      ],
+    ),
+    el('p', 'On tempo: the last 6 beats within 5% of the metronome and even.', 'muted dash-note'),
+  );
+}
+
 export function renderMetrics(root: HTMLElement, data: MetricsData): void {
   root.replaceChildren(
     scoreBlock(data),
+    ...(data.metronomeBpm === undefined ? [] : [metronomeBlock(data, data.metronomeBpm)]),
     tempoBlock(data.tempo),
     spreadBlock(data),
     changeBlock(data),

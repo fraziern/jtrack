@@ -12,7 +12,8 @@ import { median } from '../util/median';
 import { dropSec } from './drop';
 import { evaluatePeak, type HitResult } from './hits';
 import { roundThrow, type RoundThrow, type RoundTimeline } from './roundLog';
-import { addResult, emptyStats, type SessionStats } from './stats';
+import type { TempoClass } from './metronome';
+import { addBonus, addResult, emptyStats, type SessionStats } from './stats';
 import type { TargetPair } from './targets';
 
 export const windowSec = 5;
@@ -38,6 +39,10 @@ export interface RunPeak {
   segment: number;
   /** Null for a peak too low to count. */
   result: HitResult | null;
+  /** The throw rate against the metronome when it was thrown (SPEC 5.10); kept so a rebuild keeps the counts. */
+  tempo?: TempoClass | null;
+  /** Arcade bonus points this throw earned (SPEC 5.11); kept so a rebuild keeps them. */
+  bonus?: number;
 }
 
 /**
@@ -85,9 +90,10 @@ export function rebuildRun(
 ): { stats: SessionStats; throws: RoundThrow[] } {
   let stats = emptyStats();
   const throws: RoundThrow[] = [];
-  for (const { result, tSec, segment } of peaks) {
+  for (const { result, tSec, segment, tempo, bonus } of peaks) {
     if (result === null) continue;
-    stats = addResult(stats, result);
+    stats = addResult(stats, result, tempo ?? null);
+    if (bonus !== undefined) stats = addBonus(stats, bonus);
     // The time and segment the peak had when it was thrown, not the timeline's now.
     throws.push({ ...roundThrow(result, timeline), tSec, segment });
   }

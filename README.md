@@ -26,6 +26,7 @@ When a round ends, a full-screen dashboard breaks it down:
 - **Spread:** how consistent your peaks are around each target.
 - **Height and sideways drift:** each side's offset from its target over the whole round, to catch a pattern that creeps up, down or apart.
 - **Tempo:** your average beats per minute and its range, graphed over the round. Drops are shaded and left out of the tempo.
+- **Metronome:** with the metronome on, how close your throw rate was to its BPM and how even.
 - **Progress:** the last third of the round compared with the first, and the round compared with earlier ones of the same length.
 
 The detailed dashboard covers the latest round, so look it over before closing it. Totals for every round are kept in **Round history**, with a points chart and your recent trend.

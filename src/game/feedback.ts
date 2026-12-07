@@ -15,8 +15,11 @@ export const popupSec = 1.2;
 /** How long a hit pops the target's center dot (during a round, when the circles are faded out). */
 export const pulseSec = 0.35;
 export const missMarkerSec = 2;
+/** How long the ripple from a hit scored on tempo lasts (SPEC 5.10), and how far it grows (target radii). */
+export const rippleSec = 0.7;
+export const rippleGrowth = 2.3;
 /** The longest any feedback lasts; older entries are dropped. */
-const maxLifeSec = Math.max(flashSec, popupSec, missMarkerSec);
+const maxLifeSec = Math.max(flashSec, popupSec, missMarkerSec, rippleSec);
 /** The most entries kept (a juggler throws a few peaks a second). */
 const maxEntries = 64;
 
@@ -33,6 +36,8 @@ export interface FeedbackEntry {
   targetXPx: number;
   targetYPx: number;
   radiusPx: number;
+  /** The hit was scored while the throw rate was on tempo (SPEC 5.10): it gets a ripple. */
+  onTempo?: boolean;
 }
 
 export interface ActiveFeedback {
@@ -66,7 +71,7 @@ export class FeedbackLog {
   private entries: FeedbackEntry[] = [];
 
   /** Records a result, shown from the frame it was detected on. */
-  add(result: HitResult): FeedbackEntry {
+  add(result: HitResult, onTempo = false): FeedbackEntry {
     const entry: FeedbackEntry = {
       hit: result.hit,
       side: result.side,
@@ -77,6 +82,7 @@ export class FeedbackLog {
       targetXPx: result.peak.xPx - result.dxPx,
       targetYPx: result.peak.yPx - result.dyPx,
       radiusPx: result.radiusPx,
+      ...(onTempo ? { onTempo } : {}),
     };
     this.entries.push(entry);
     if (this.entries.length > maxEntries) this.entries.splice(0, this.entries.length - maxEntries);

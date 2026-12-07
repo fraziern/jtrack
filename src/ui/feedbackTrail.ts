@@ -14,8 +14,11 @@ const windowSec = 0.28;
 const wildWindowSec = 0.45;
 
 /** The ball's LED color as hue/saturation/lightness, vivid for glow; white before it is known. */
-function ballHsl(t: Track): { h: number; s: number; l: number } {
-  return t.color === null ? { h: 0, s: 0, l: 100 } : { h: t.color.hueDeg, s: 100, l: 58 };
+function ballHsl(t: Track, pulse: number): { h: number; s: number; l: number } {
+  // The metronome pulse only lightens the color; the shape never changes.
+  return t.color === null
+    ? { h: 0, s: 0, l: 100 }
+    : { h: t.color.hueDeg, s: 100, l: 58 + 34 * pulse };
 }
 const hsl = (c: { h: number; s: number; l: number }, alpha = 1): string =>
   `hsl(${c.h.toFixed(0)} ${String(c.s)}% ${String(c.l)}% / ${alpha.toFixed(3)})`;
@@ -67,6 +70,8 @@ export function drawFeedbackTrails(
   view: OverlayView,
   tracks: readonly Track[],
   style: TrailStyle,
+  /** 0..1 metronome pulse: the trail's color gets lighter with each tick, its shape does not (SPEC 5.10). */
+  pulse = 0,
 ): void {
   if (style === 0) return;
   ctx.save();
@@ -76,9 +81,9 @@ export function drawFeedbackTrails(
     // Only a ball in flight: held and unconfirmed tracks have no path to show.
     if (t.status !== 'active' || t.coastSec > 0.15) continue;
     const size = t.sizePx > 0 ? t.sizePx : view.heightPx / 25;
-    const color = ballHsl(t);
+    const color = ballHsl(t, pulse);
     if (style === 5) {
-      drawPsychedelic(ctx, t, size);
+      drawPsychedelic(ctx, t, size, pulse);
       continue;
     }
     // The trail stops just behind the ball's edge.
@@ -90,7 +95,13 @@ export function drawFeedbackTrails(
     if (tail === undefined || head === undefined) continue;
     if (style === 1) {
       // Comet: a soft white tail tapering to nothing.
-      fillRibbon(ctx, path, 0, size * 0.42, fade(ctx, tail, head, { h: 0, s: 0, l: 100 }, 0.75));
+      fillRibbon(
+        ctx,
+        path,
+        0,
+        size * 0.42,
+        fade(ctx, tail, head, { h: 0, s: 0, l: 100 }, 0.75 + 0.25 * pulse),
+      );
     } else if (style === 2) {
       // Ball color: the LED's own color, with a glow.
       ctx.shadowColor = hsl(color, 0.9);
@@ -122,7 +133,12 @@ export function drawFeedbackTrails(
  * Look 5: three wobbling ribbons that cycle through every hue along their length, added together
  * so overlaps burn white, with sparks. It reaches the ball and is allowed to cover it.
  */
-function drawPsychedelic(ctx: CanvasRenderingContext2D, t: Track, size: number): void {
+function drawPsychedelic(
+  ctx: CanvasRenderingContext2D,
+  t: Track,
+  size: number,
+  pulse: number,
+): void {
   const raw = trailPath(t.trail, wildWindowSec, 0);
   if (raw.length < 2) return;
   const base = smoothPath(raw, 2); // half the points of the other looks: three layers of quads per ball per frame
@@ -151,7 +167,7 @@ function drawPsychedelic(ctx: CanvasRenderingContext2D, t: Track, size: number):
       if (l0 === undefined || l1 === undefined || r0 === undefined || r1 === undefined) continue;
       const u = i / (n - 1);
       const hue = (newest * 220 + i * 18 + layer * 120) % 360;
-      ctx.fillStyle = `hsl(${hue.toFixed(0)} 100% 55% / ${(0.3 * u + 0.03).toFixed(3)})`;
+      ctx.fillStyle = `hsl(${hue.toFixed(0)} 100% ${String(55 + 35 * pulse)}% / ${(0.3 * u + 0.03).toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(l0.xPx, l0.yPx);
       ctx.lineTo(l1.xPx, l1.yPx);
@@ -168,7 +184,7 @@ function drawPsychedelic(ctx: CanvasRenderingContext2D, t: Track, size: number):
     const u = i / (n - 1);
     const ang = i * 2.4 + newest * 5;
     const r = size * (0.3 + 0.5 * u);
-    ctx.fillStyle = `hsl(${((newest * 220 + i * 17) % 360).toFixed(0)} 100% 70% / ${(0.8 * u).toFixed(3)})`;
+    ctx.fillStyle = `hsl(${((newest * 220 + i * 17) % 360).toFixed(0)} 100% ${String(70 + 25 * pulse)}% / ${(0.8 * u).toFixed(3)})`;
     ctx.beginPath();
     ctx.arc(
       p.xPx + Math.cos(ang) * r,

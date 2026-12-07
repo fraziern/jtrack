@@ -1,5 +1,7 @@
 # Plan: Metronome rounds (SPEC.md §6, Later)
 
+> **Superseded 2026-12-07.** The user decided the beat phase does not matter: the metronome now rewards a throw _rate_ close to its BPM (the rolling tempo), not on-beat hits. The built design is SPEC 5.10; the timing model, `BeatGrid`, `captureTime`, beat offset and early/on/late counts below were dropped. Kept for the pulse, ripple and tail ideas.
+
 _Planned 2026-12-04, not built. Written against the code as of that date, so check the file and function names before starting. "5.8" below is the step number proposed for it._
 
 ## Context

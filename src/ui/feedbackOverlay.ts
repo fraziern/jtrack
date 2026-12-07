@@ -4,6 +4,8 @@ import {
   missMarkerSec,
   popupSec,
   pulseBump,
+  rippleGrowth,
+  rippleSec,
   type ActiveFeedback,
 } from '../game/feedback';
 import type { OverlayView } from './videoCanvas';
@@ -23,6 +25,8 @@ export function drawFeedback(
   view: OverlayView,
   active: readonly ActiveFeedback[],
   ringAlpha = 1,
+  /** Draw the ripple of a hit scored on tempo (SPEC 5.10). */
+  ripple = true,
 ): void {
   const lineWidth = Math.max(2, view.heightPx / 240);
   const fontPx = Math.max(18, view.heightPx / 28);
@@ -46,6 +50,23 @@ export function drawFeedback(
           ctx.strokeStyle = '#fff';
           ctx.stroke();
         }
+      }
+      const rippleLeft = fadeAlpha(ageSec, rippleSec);
+      if (ripple && entry.onTempo === true && rippleLeft > 0) {
+        // A ring growing out of the target, fading: the throw rate is on tempo.
+        ctx.globalAlpha = rippleLeft * 0.8;
+        ctx.strokeStyle = '#8cf';
+        ctx.lineWidth = lineWidth * 1.5;
+        ctx.beginPath();
+        ctx.arc(
+          entry.targetXPx,
+          entry.targetYPx,
+          entry.radiusPx * (1 + (rippleGrowth - 1) * (ageSec / rippleSec)),
+          0,
+          2 * Math.PI,
+        );
+        ctx.stroke();
+        ctx.lineWidth = lineWidth;
       }
       const bump = pulseBump(ageSec) * (1 - ringAlpha);
       if (bump > 0) {

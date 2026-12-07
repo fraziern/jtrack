@@ -7,6 +7,7 @@ import { defaultDrillSec, parseDrillSec } from './drill';
 import { defaultTrailStyle, isTrailStyle, type TrailStyle } from './trailShape';
 import { isScoreMode, type ScoreMode } from './stats';
 import type { PatternBox } from './patternBox';
+import { clampBpm, defaultBpm } from './metronome';
 import { clampFadeSec, defaultFadeSec } from './practice';
 import { clampRadiusFrac, defaultRadiusFrac } from './targets';
 
@@ -60,6 +61,17 @@ export interface Settings {
   trailFadeSec: number;
   /** The targets are shifted to fit the throws early in each run (SPEC 5.9). */
   autoCorrect: boolean;
+  /** The metronome ticks while scoring and rewards a throw rate close to its BPM (SPEC 5.10). */
+  metronomeOn: boolean;
+  bpm: number;
+  /** Targets and trails pulse with each tick. */
+  metronomePulse: boolean;
+  /** A ripple on hits scored on tempo. */
+  metronomeRipple: boolean;
+  /** The ticks get a soft reverb tail while the throw rate is on tempo. */
+  metronomeTail: boolean;
+  /** Arcade-style popups and sounds (SPEC 5.11). */
+  arcadePopups: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -78,6 +90,12 @@ export const defaultSettings: Settings = {
   colorSearch: false,
   trailFadeSec: defaultFadeSec,
   autoCorrect: true,
+  metronomeOn: false,
+  bpm: defaultBpm,
+  metronomePulse: true,
+  metronomeRipple: true,
+  metronomeTail: true,
+  arcadePopups: true,
 };
 
 export function serializeSettings(settings: Settings): string {
@@ -157,5 +175,11 @@ export function parseSettings(text: string | null): Settings {
     colorSearch: raw.colorSearch === true,
     trailFadeSec: finite(raw.trailFadeSec) ? clampFadeSec(raw.trailFadeSec) : defaultFadeSec,
     autoCorrect: raw.autoCorrect !== false,
+    metronomeOn: raw.metronomeOn === true,
+    bpm: finite(raw.bpm) ? clampBpm(raw.bpm) : defaultBpm,
+    metronomePulse: raw.metronomePulse !== false,
+    metronomeRipple: raw.metronomeRipple !== false,
+    metronomeTail: raw.metronomeTail !== false,
+    arcadePopups: raw.arcadePopups !== false,
   };
 }

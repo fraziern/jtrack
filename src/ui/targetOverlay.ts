@@ -17,13 +17,15 @@ export function drawTargets(
   pair: TargetPair,
   draggable: boolean,
   ringAlpha = 1,
+  /** 0..1 metronome pulse: the circles brighten and swell a little, for display only (SPEC 5.10). */
+  pulse = 0,
 ): void {
   const lineWidth = Math.max(2, view.heightPx / 240);
   ctx.lineWidth = lineWidth;
   ctx.setLineDash([]);
   const alpha = Math.min(1, Math.max(0, ringAlpha));
   // The outline fades out during a timed round while the fill firms up and the center dot grows.
-  const fillAlpha = 0.18 + 0.14 * (1 - alpha);
+  const fillAlpha = 0.18 + 0.14 * (1 - alpha) + 0.2 * pulse;
   const rgb = idleRgb.map((v, i) => Math.round(v + ((roundRgb[i] ?? v) - v) * (1 - alpha)));
   const [red, green, blue] = rgb;
   const dotColor = `rgb(${String(red)} ${String(green)} ${String(blue)})`;
@@ -31,7 +33,7 @@ export function drawTargets(
   for (const c of [pair.left, pair.right]) {
     ctx.fillStyle = `rgb(${String(red)} ${String(green)} ${String(blue)} / ${String(fillAlpha)})`;
     ctx.beginPath();
-    ctx.arc(c.xPx, c.yPx, c.radiusPx, 0, 2 * Math.PI);
+    ctx.arc(c.xPx, c.yPx, c.radiusPx * (1 + 0.04 * pulse), 0, 2 * Math.PI);
     ctx.fill();
     if (alpha > 0) {
       ctx.globalAlpha = alpha;

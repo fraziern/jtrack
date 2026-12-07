@@ -18,6 +18,8 @@ export interface RoundRecord {
   hits: number;
   throws: number;
   bestStreak: number;
+  /** Set only for a round played with the metronome (SPEC 5.10): its BPM and the throws scored on tempo, fast and slow. */
+  metronome?: { bpm: number; onTempo: number; fast: number; slow: number };
 }
 
 export interface HistoryFile {
@@ -35,7 +37,19 @@ function parseRecord(v: unknown): RoundRecord | null {
   if (!count(endedAtMs) || !count(durationSec) || !count(plannedSec)) return null;
   if (!count(points) || !count(hits) || !count(throws) || !count(bestStreak)) return null;
   if (hits > throws) return null;
-  return { endedAtMs, durationSec, plannedSec, points, hits, throws, bestStreak };
+  const record: RoundRecord = {
+    endedAtMs,
+    durationSec,
+    plannedSec,
+    points,
+    hits,
+    throws,
+    bestStreak,
+  };
+  const m = v.metronome;
+  if (isRecord(m) && count(m.bpm) && count(m.onTempo) && count(m.fast) && count(m.slow))
+    record.metronome = { bpm: m.bpm, onTempo: m.onTempo, fast: m.fast, slow: m.slow };
+  return record;
 }
 
 /** The saved rounds, oldest first. Unreadable text, another version or a bad record is skipped. */

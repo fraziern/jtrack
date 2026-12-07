@@ -88,7 +88,7 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
 
   const table = el('table', undefined, 'history-table mono');
   const head = table.createTHead().insertRow();
-  for (const h of ['when', 'length', 'points', 'hit', 'streak']) {
+  for (const h of ['when', 'length', 'points', 'hit', 'streak', 'on tempo']) {
     head.append(el('th', h));
   }
   const body = table.createTBody();
@@ -108,6 +108,10 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
       String(r.points),
       `${String(r.hits)}/${String(r.throws)} ${pct(acc)}`,
       String(r.bestStreak),
+      // Only a round played with the metronome has it (SPEC 5.10).
+      r.metronome === undefined
+        ? '–'
+        : `${String(r.metronome.onTempo)}/${String(r.throws)} at ${String(r.metronome.bpm)}`,
     ];
     for (const c of cells) row.insertCell().textContent = c;
   }

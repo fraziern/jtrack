@@ -13,6 +13,7 @@
  *   measures spread, not how far off-target (that is the mean offset, reported as the bias).
  */
 import type { HitResult, Side } from './hits';
+import type { TempoClass } from './metronome';
 
 export interface SideCounts {
   scored: number;
@@ -37,6 +38,8 @@ export interface SessionStats {
   scored: number;
   hits: number;
   scoreSum: number;
+  /** Bonus points from arcade messages (SPEC 5.11), on top of the throws' scores. */
+  bonusPoints: number;
   /** Consecutive hits now. */
   streak: number;
   bestStreak: number;
@@ -44,6 +47,10 @@ export interface SessionStats {
   right: SideCounts;
   /** Vertical offset of each peak from its target's center, px (negative is above it). */
   dyPx: Running;
+  /** Throws scored while the throw rate was on tempo, fast or slow against the metronome. */
+  onTempo: number;
+  fast: number;
+  slow: number;
 }
 
 export function emptyStats(): SessionStats {
@@ -51,11 +58,15 @@ export function emptyStats(): SessionStats {
     scored: 0,
     hits: 0,
     scoreSum: 0,
+    bonusPoints: 0,
     streak: 0,
     bestStreak: 0,
     left: { scored: 0, hits: 0, score: 0 },
     right: { scored: 0, hits: 0, score: 0 },
     dyPx: { n: 0, mean: 0, m2: 0 },
+    onTempo: 0,
+    fast: 0,
+    slow: 0,
   };
 }
 
@@ -74,20 +85,38 @@ function addSample(run: Running, x: number): Running {
   return { n, mean, m2: run.m2 + delta * (x - mean) };
 }
 
-/** The stats after one more scored peak. Returns new totals; the argument is not changed. */
-export function addResult(stats: SessionStats, result: HitResult): SessionStats {
+/**
+ * The stats after one more scored peak. Returns new totals; the argument is not changed. `tempo`
+ * is how the throw rate stood against the metronome (SPEC 5.10), null when it is off or far off:
+ * it is only counted (the points are not changed).
+ */
+export function addResult(
+  stats: SessionStats,
+  result: HitResult,
+  tempo: TempoClass | null = null,
+): SessionStats {
   const streak = result.hit ? stats.streak + 1 : 0;
   const side: Side = result.side;
+  const score = result.score;
   return {
     scored: stats.scored + 1,
     hits: stats.hits + (result.hit ? 1 : 0),
-    scoreSum: stats.scoreSum + result.score,
+    scoreSum: stats.scoreSum + score,
+    bonusPoints: stats.bonusPoints,
     streak,
     bestStreak: Math.max(stats.bestStreak, streak),
-    left: side === 'left' ? addSide(stats.left, result.hit, result.score) : stats.left,
-    right: side === 'right' ? addSide(stats.right, result.hit, result.score) : stats.right,
+    left: side === 'left' ? addSide(stats.left, result.hit, score) : stats.left,
+    right: side === 'right' ? addSide(stats.right, result.hit, score) : stats.right,
     dyPx: Number.isFinite(result.dyPx) ? addSample(stats.dyPx, result.dyPx) : stats.dyPx,
+    onTempo: stats.onTempo + (tempo === 'onTempo' ? 1 : 0),
+    fast: stats.fast + (tempo === 'fast' ? 1 : 0),
+    slow: stats.slow + (tempo === 'slow' ? 1 : 0),
   };
+}
+
+/** The stats with bonus points added (arcade messages). */
+export function addBonus(stats: SessionStats, points: number): SessionStats {
+  return { ...stats, bonusPoints: stats.bonusPoints + points };
 }
 
 export interface SideSummary {
@@ -116,6 +145,10 @@ export interface StatsSummary {
   heightStdPx: number | null;
   /** Mean peak height offset from the target center, px (negative is above it); null before the first throw. */
   heightBiasPx: number | null;
+  /** Throws scored on tempo, fast and slow against the metronome (all 0 with it off). */
+  onTempo: number;
+  fast: number;
+  slow: number;
 }
 
 function summarizeSide(c: SideCounts): SideSummary {
@@ -129,12 +162,15 @@ export function summarize(stats: SessionStats): StatsSummary {
     misses: stats.scored - stats.hits,
     accuracy: stats.scored > 0 ? stats.hits / stats.scored : null,
     meanScore: stats.scored > 0 ? stats.scoreSum / stats.scored : null,
-    totalScore: stats.scoreSum,
+    totalScore: stats.scoreSum + stats.bonusPoints,
     streak: stats.streak,
     bestStreak: stats.bestStreak,
     left: summarizeSide(stats.left),
     right: summarizeSide(stats.right),
     heightStdPx: stats.dyPx.n >= 2 ? Math.sqrt(stats.dyPx.m2 / (stats.dyPx.n - 1)) : null,
     heightBiasPx: stats.dyPx.n >= 1 ? stats.dyPx.mean : null,
+    onTempo: stats.onTempo,
+    fast: stats.fast,
+    slow: stats.slow,
   };
 }

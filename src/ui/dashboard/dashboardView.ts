@@ -30,6 +30,8 @@ export interface DashboardData {
   targets: TargetPair | null;
   frame: { widthPx: number; heightPx: number };
   stillUrl: string | null;
+  /** The metronome's BPM when the round had it (SPEC 5.10). */
+  metronomeBpm?: number;
 }
 
 export class Dashboard {
@@ -61,7 +63,13 @@ export class Dashboard {
       tempo,
       previous: previousRounds(data.history, data.plannedSec, data.durationSec),
     });
-    this.drawSeries = renderSeries(series, { throws: data.throws, endSec, tempo, sides });
+    this.drawSeries = renderSeries(series, {
+      throws: data.throws,
+      endSec,
+      tempo,
+      sides,
+      ...(data.metronomeBpm === undefined ? {} : { metronomeBpm: data.metronomeBpm }),
+    });
     this.observer?.disconnect();
     this.observer?.observe(series);
     this.drawSeries();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Peak } from '../track/peakDetector';
 import type { HitResult, Side } from './hits';
-import { addResult, emptyStats, summarize, type SessionStats } from './stats';
+import { addBonus, addResult, emptyStats, summarize, type SessionStats } from './stats';
 
 const peak: Peak = {
   trackId: 1,
@@ -25,7 +25,8 @@ const result = (side: Side, hit: boolean, score: number, dyPx = 0): HitResult =>
   radiusPx: 40,
 });
 
-const run = (results: HitResult[]): SessionStats => results.reduce(addResult, emptyStats());
+const run = (results: HitResult[]): SessionStats =>
+  results.reduce((s, r) => addResult(s, r), emptyStats());
 
 describe('SessionStats', () => {
   it('starts empty, with nothing to average', () => {
@@ -120,5 +121,26 @@ describe('SessionStats', () => {
     const snapshot = JSON.stringify(before);
     addResult(before, result('left', true, 50, 3));
     expect(JSON.stringify(before)).toBe(snapshot);
+  });
+});
+
+describe('tempo counts (metronome)', () => {
+  it('counts the class and leaves the points alone', () => {
+    let s = addResult(emptyStats(), result('left', true, 80), 'onTempo');
+    s = addResult(s, result('right', false, 0), 'fast');
+    s = addResult(s, result('right', true, 70), 'slow');
+    expect(s.scoreSum).toBe(150);
+    expect(summarize(s)).toMatchObject({ onTempo: 1, fast: 1, slow: 1 });
+  });
+});
+
+describe('bonus points', () => {
+  it('add to the total score only, not the mean or a side', () => {
+    let s = addResult(emptyStats(), result('left', true, 80));
+    s = addBonus(s, 100);
+    const sum = summarize(s);
+    expect(sum.totalScore).toBe(180);
+    expect(sum.meanScore).toBe(80);
+    expect(sum.left.score).toBe(80);
   });
 });

@@ -21,6 +21,7 @@
       </div>
       <div id="practice-label" class="practice-label" hidden>Practice Mode</div>
       <div id="timer" class="timer mono" hidden></div>
+      <div id="arcade" class="arcade" aria-hidden="true"></div>
       <div
         id="history-dialog"
         class="card history-dialog"
@@ -224,6 +225,44 @@
         <div class="buttons">
           <button id="box-clear-button" type="button">Clear box</button>
         </div>
+
+        <h2>Metronome</h2>
+        <label
+          class="switch"
+          title="Ticks while you score. Points for a steady throw rate close to its tempo; the throws do not have to land on the beats"
+          ><input id="metronome-toggle" type="checkbox" /><span>Metronome</span></label
+        >
+        <label class="row stack" title="The metronome's tempo, in beats (throws) per minute">
+          <span>Tempo <span id="bpm-label" class="mono muted">120 BPM</span></span>
+          <input id="bpm-slider" type="range" min="40" max="300" step="1" value="120" />
+        </label>
+        <div class="buttons">
+          <button
+            id="match-bpm-button"
+            type="button"
+            title="Set the tempo from the time between your practice throws (needs 4 throws)"
+          >
+            Match my throws
+          </button>
+        </div>
+        <label
+          class="switch"
+          title="Arcade-style messages and sounds for throw and streak milestones and tempo streaks"
+          ><input id="arcade-toggle" type="checkbox" checked /><span>Arcade popups</span></label
+        >
+        <label class="switch" title="Targets pulse and trails get lighter with each tick"
+          ><input id="metronome-pulse-toggle" type="checkbox" checked /><span>Pulse</span></label
+        >
+        <label class="switch" title="A ring on hits scored while your throw rate is on tempo"
+          ><input id="metronome-ripple-toggle" type="checkbox" checked /><span>Ripple</span></label
+        >
+        <label
+          class="switch"
+          title="The ticks get a soft reverb tail while your throw rate is on tempo"
+          ><input id="metronome-tail-toggle" type="checkbox" checked /><span
+            >Reverb tail</span
+          ></label
+        >
 
         <h2>Detection</h2>
         <label class="switch" title="Frame rate, timings and tracks (key: H)"

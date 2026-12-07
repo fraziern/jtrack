@@ -7,6 +7,7 @@ import { formatClock } from '../../game/drill';
 import { dropPeriods, dropSec, type Period } from '../../game/drop';
 import type { Side } from '../../game/hits';
 import type { RoundThrow } from '../../game/roundLog';
+import { onTempoTolerance } from '../../game/metronome';
 import type { Tempo } from '../../game/roundMetrics';
 import { offsetExtent, timeTicks } from './chartMath';
 import { el, svgEl } from './dom';
@@ -63,6 +64,8 @@ export interface SeriesData {
   throws: readonly RoundThrow[];
   endSec: number;
   tempo: Tempo;
+  /** The metronome's BPM when the round had it (SPEC 5.10): drawn as a line with its on-tempo band. */
+  metronomeBpm?: number;
   /** The video-space side of the circle drawn on the left, and of the one on the right. */
   sides: readonly [Side, Side];
 }
@@ -110,8 +113,11 @@ export function offsetCharts(
 
 function tempoChart(data: SeriesData): Chart {
   const { series, averageBpm, minBpm, maxBpm } = data.tempo;
-  const yMin = Math.floor(((minBpm ?? 0) * 0.9) / 10) * 10;
-  const yMax = Math.max(yMin + 20, Math.ceil(((maxBpm ?? 0) * 1.1) / 10) * 10);
+  const target = data.metronomeBpm;
+  const lowBpm = Math.min(minBpm ?? Infinity, target === undefined ? Infinity : target);
+  const highBpm = Math.max(maxBpm ?? 0, target ?? 0);
+  const yMin = Math.floor(((Number.isFinite(lowBpm) ? lowBpm : 0) * 0.9) / 10) * 10;
+  const yMax = Math.max(yMin + 20, Math.ceil((highBpm * 1.1) / 10) * 10);
   const rules: Chart['rules'] =
     series.length === 0
       ? []
@@ -119,6 +125,14 @@ function tempoChart(data: SeriesData): Chart {
           { at: yMin, label: String(yMin), className: 'dash-edge' },
           { at: yMax, label: String(yMax), className: 'dash-edge' },
         ];
+  if (target !== undefined) {
+    // The metronome's tempo, and the band around it that counts as on tempo.
+    rules.push(
+      { at: target * (1 - onTempoTolerance), label: '', className: 'dash-edge' },
+      { at: target * (1 + onTempoTolerance), label: '', className: 'dash-edge' },
+      { at: target, label: `${String(target)} metronome`, className: 'dash-center' },
+    );
+  }
   if (series.length > 0 && averageBpm !== null) {
     rules.push({ at: averageBpm, label: String(Math.round(averageBpm)), className: 'dash-center' });
   }

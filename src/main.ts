@@ -336,21 +336,66 @@ function logName(): string {
   return activeSource === cameraSource ? 'camera' : (loadedClip?.name ?? 'camera');
 }
 
-byId('save-log-button', HTMLButtonElement).addEventListener('click', () => {
+/** The track log so far, as the Save track log button and ?autolog write it. */
+function buildTrackLog(): ReturnType<TrackLog['toJSON']> {
   const heightPx = trackerHeightPx;
-  trackLog.note(lastFrameSec, 'saved'); // marks the moment you pressed the button
   zoneForTracker();
-  const log = trackLog.toJSON({
+  return trackLog.toJSON({
     clip: logName(),
     widthPx: activeSource?.video.videoWidth ?? 0,
     heightPx,
+    app: appVersion,
+    ...(detection.info === null ? {} : { detector: detection.info }),
     options: heightPx > 0 ? { ...trackerOptionsForFrame(heightPx), ...devTrackerOptions } : {},
   });
+}
+function logFileName(): string {
   const base = logName()
     .replace(/\.[^.]+$/, '')
     .replace(/[^\w-]+/g, '_');
-  downloadTextFile(`track-log-${base}-${lastFrameSec.toFixed(1)}s.json`, JSON.stringify(log));
+  return `track-log-${base}-${lastFrameSec.toFixed(1)}s.json`;
+}
+
+byId('save-log-button', HTMLButtonElement).addEventListener('click', () => {
+  trackLog.note(lastFrameSec, 'saved'); // marks the moment you pressed the button
+  downloadTextFile(logFileName(), JSON.stringify(buildTrackLog()));
 });
+
+/**
+ * Dev only: `?autolog` stores the track log when each round ends, in fixtures-private/logs/ (via
+ * the dev server), so rounds can be scored without pressing Save track log. The result is on
+ * `document.body.dataset.autolog` (`saved:<file>` or `error:<why>`), for tools/liveRound.mjs.
+ */
+const autoLog = import.meta.env.DEV && new URLSearchParams(location.search).has('autolog');
+if (autoLog) {
+  // The <video> is not in the page: tools/liveRound.ts reaches it here.
+  const hooks = window as unknown as {
+    __juggleVideo: () => HTMLVideoElement | null;
+    __juggleSaveLog: () => Promise<string>;
+  };
+  hooks.__juggleVideo = () => activeSource?.video ?? null;
+  // The log of a whole clip, saved on request (tools/liveRound.ts, once the clip has ended).
+  hooks.__juggleSaveLog = () => saveRoundLog('clip-end');
+}
+async function saveRoundLog(note = 'round-end'): Promise<string> {
+  trackLog.note(lastFrameSec, note);
+  // Wall clock in the file name only, so repeated runs of one clip do not overwrite each other.
+  const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, '');
+  const name = logFileName().replace(/\.json$/, `-${stamp}.json`);
+  let result: string;
+  try {
+    const response = await fetch(`/__rounds/api/log/${encodeURIComponent(name)}`, {
+      method: 'PUT',
+      headers: { 'x-labeler': '1' },
+      body: JSON.stringify(buildTrackLog()),
+    });
+    result = response.ok ? `saved:logs/${name}` : `error:${String(response.status)}`;
+  } catch (err) {
+    result = `error:${String(err)}`;
+  }
+  document.body.dataset.autolog = result;
+  return result;
+}
 videoCanvas.mirrored = mirrorToggle.checked;
 mirrorToggle.addEventListener('change', () => {
   videoCanvas.mirrored = mirrorToggle.checked;
@@ -702,6 +747,7 @@ function recordRound(summary: StatsSummary): void {
 function showDrillSummary(): void {
   drillEndTimer = null;
   drillOver = true;
+  if (autoLog) void saveRoundLog();
   const summary = summarize(stats);
   const earlier = history; // before this round joins it
   recordRound(summary);

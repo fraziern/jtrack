@@ -65,6 +65,25 @@ export interface TrackLogMeta {
   heightPx: number;
   /** Tracker options in force, so the run can be reproduced. */
   options: Record<string, unknown>;
+  /** The app build (git version), so a log can be tied to the models published at that commit. */
+  app?: string;
+  /** The detector as it ran when the log was saved; absent when it was off, or in older logs. */
+  detector?: DetectorInfo;
+}
+
+/** What ran the detections of a log (`DetectionController.info`). */
+export interface DetectorInfo {
+  /** The model that ran (on WASM, the WASM variant of the one selected). */
+  model: string;
+  /** The model chosen in the menu, when `model` is its variant. */
+  selected: string;
+  inputSizePx: number;
+  backend: string;
+  gpu: string | null;
+  /** The model came from fixtures-private/models/ (`?trialmodels`), not the published one. */
+  trial: boolean;
+  /** Why WebGPU fell back to WASM, when it did. */
+  fallbackReason: string | null;
 }
 
 const statusLetter: Record<TrackStatus, string> = { tentative: 't', active: 'a', dormant: 'h' };

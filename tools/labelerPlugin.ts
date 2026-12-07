@@ -108,7 +108,7 @@ export function isAllowedRequest(req: {
   );
 }
 
-async function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+export async function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
@@ -119,7 +119,7 @@ async function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer>
   return Buffer.concat(chunks);
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -129,7 +129,7 @@ class HttpError extends Error {
 }
 
 /** Writes via a temp file so a crash never leaves a half-written labels file. */
-async function writeAtomic(file: string, data: Buffer | string): Promise<void> {
+export async function writeAtomic(file: string, data: Buffer | string): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   await writeFile(tmp, data);

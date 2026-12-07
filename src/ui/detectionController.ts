@@ -8,6 +8,7 @@ import type {
 import { Cadence } from '../detect/cadence';
 import { slowDetectorWarning } from '../detect/slowWarning';
 import { integratedGpuHint } from '../detect/gpuInfo';
+import type { DetectorInfo } from '../track/trackLog';
 import { computeLetterbox } from '../detect/letterbox';
 import {
   ballClassIds,
@@ -53,6 +54,7 @@ function message(err: unknown): string {
  */
 export class DetectionController {
   private model: DetectorModel | null = null;
+  private selectedModel: DetectorModel | null = null;
   private ready: DetectorReady | null = null;
   private status = 'off';
   private configGen = 0;
@@ -102,6 +104,21 @@ export class DetectionController {
     return this.model;
   }
 
+  /** What is running, for the track log; null when the detector is off or not ready. */
+  get info(): DetectorInfo | null {
+    const { model, ready, selectedModel } = this;
+    if (model === null || ready === null || selectedModel === null) return null;
+    return {
+      model: model.id,
+      selected: selectedModel.id,
+      inputSizePx: model.inputSizePx,
+      backend: ready.backend,
+      gpu: ready.gpu,
+      trial: model.dir !== undefined,
+      fallbackReason: ready.fallbackReason,
+    };
+  }
+
   /** The latest detections that are balls (what the tracker takes, even in the debug "all classes" mode). */
   get ballDetections(): readonly Detection[] {
     const model = this.model;
@@ -131,6 +148,7 @@ export class DetectionController {
     this.inFlight = false; // the old worker is disposed below, rejecting its request
     this.waitingVideo = null;
     this.model = null;
+    this.selectedModel = null;
     this.cadence.reset();
     const selected = findModel(this.el.modelSelect.value, this.models) ?? null;
     const backend = this.el.backendSelect.value;
@@ -157,6 +175,7 @@ export class DetectionController {
         if (gen !== this.configGen) return;
       }
       this.model = model;
+      this.selectedModel = selected;
       this.ready = ready;
       let status = `${ready.backend}${ready.gpu === null ? '' : ` (${ready.gpu})`} · ${model.id}`;
       if (model.dir !== undefined) status += ' (trial)';

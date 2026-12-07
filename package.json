@@ -18,7 +18,9 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "eval:tracks": "node tools/evalTracks.ts",
-    "eval:peaks": "npx vite-node tools/evalPeaks.ts --"
+    "eval:peaks": "npx vite-node tools/evalPeaks.ts --",
+    "eval:detections": "npx vite-node tools/evalDetections.ts --",
+    "live:round": "node tools/liveRound.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

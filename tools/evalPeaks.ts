@@ -16,6 +16,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { describeLogDetector } from './logInfo.ts';
 import {
   defaultMatchOptions,
   evaluatePeaks,
@@ -25,6 +26,7 @@ import {
   type FoundPeak,
 } from '../src/peaks/peakEval';
 import { parsePeaks } from '../src/peaks/peakLabels';
+import type { TrackLogMeta } from '../src/track/trackLog';
 
 interface LogRecord {
   k: string;
@@ -32,6 +34,7 @@ interface LogRecord {
   x?: number;
   y?: number;
   res?: string;
+  det?: number;
   boxes?: number[][];
 }
 
@@ -40,7 +43,7 @@ const [logFile, peaksArg] = args;
 if (logFile === undefined) throw new Error('usage: evalPeaks.ts <track-log.json> [peaks.json]');
 
 const log = JSON.parse(readFileSync(logFile, 'utf8')) as {
-  meta: { clip?: string };
+  meta: Partial<TrackLogMeta>;
   records: LogRecord[];
 };
 const clipName = log.meta.clip;
@@ -98,6 +101,7 @@ const comparable =
   Math.abs(previous.diameterPx / diameterPx - 1) < 0.15;
 
 console.log(`${clipName}: ${path.basename(logFile)}`);
+console.log(describeLogDetector(log.meta));
 console.log(
   `stretch ${result.fromSec.toFixed(1)}–${result.toSec.toFixed(1)} s, ball diameter ${diameterPx.toFixed(0)} px, ${String(found.length)} peaks in the log`,
 );
@@ -108,7 +112,10 @@ if (previous !== null) {
       : `not compared with the previous run (${previous.log}): different marks or ball size`,
   );
 }
-const times = found.map((p) => p.tSec);
+// The time each peak was found, not its apex: apexes of different balls arrive out of order.
+const times = log.records
+  .filter((r) => r.k === 'p' && r.t !== undefined)
+  .map((r) => r.det ?? r.t ?? 0);
 if (times.some((t, i) => i > 0 && t < (times[i - 1] ?? 0))) {
   console.log(
     'WARNING: peak times go backwards (a looped or seeked recording?): results are unreliable',

@@ -8,6 +8,7 @@ import { defaultTrailStyle, isTrailStyle, type TrailStyle } from './trailShape';
 import { isScoreMode, type ScoreMode } from './stats';
 import type { PatternBox } from './patternBox';
 import { clampFadeSec, defaultFadeSec } from './practice';
+import { clampBpm, defaultBpm } from './metronome';
 import { clampRadiusFrac, defaultRadiusFrac } from './targets';
 
 export const settingsVersion = 1;
@@ -49,6 +50,9 @@ export interface Settings {
   trailFadeSec: number;
   /** The targets are shifted to fit the throws early in each run (SPEC 5.9). */
   autoCorrect: boolean;
+  /** The metronome ticks while scoring (SPEC 6.12), and its tempo in beats per minute. */
+  metronomeOn: boolean;
+  bpm: number;
 }
 
 export const defaultSettings: Settings = {
@@ -67,6 +71,8 @@ export const defaultSettings: Settings = {
   colorSearch: true,
   trailFadeSec: defaultFadeSec,
   autoCorrect: true,
+  metronomeOn: false,
+  bpm: defaultBpm,
 };
 
 export function serializeSettings(settings: Settings): string {
@@ -135,5 +141,7 @@ export function parseSettings(text: string | null): Settings {
     colorSearch: raw.colorSearch !== false,
     trailFadeSec: finite(raw.trailFadeSec) ? clampFadeSec(raw.trailFadeSec) : defaultFadeSec,
     autoCorrect: raw.autoCorrect !== false,
+    metronomeOn: raw.metronomeOn === true,
+    bpm: clampBpm(raw.bpm),
   };
 }

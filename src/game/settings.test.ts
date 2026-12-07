@@ -17,6 +17,8 @@ const full: Settings = {
   colorSearch: false,
   trailFadeSec: 45,
   autoCorrect: false,
+  metronomeOn: true,
+  bpm: 150,
 };
 
 describe('settings', () => {
@@ -152,5 +154,14 @@ describe('settings', () => {
   it('parsing does not change the shared defaults', () => {
     expect(parseSettings(null).radiusFrac).toBe(0.1);
     expect(defaultSettings.radiusFrac).toBe(0.1);
+  });
+
+  it('keeps the metronome off unless saved on, and the tempo in range', () => {
+    expect(defaultSettings.metronomeOn).toBe(false);
+    expect(parseSettings(JSON.stringify({ version: 1 })).metronomeOn).toBe(false);
+    expect(parseSettings(JSON.stringify({ ...full, metronomeOn: 'yes' })).metronomeOn).toBe(false);
+    expect(parseSettings(JSON.stringify({ ...full, bpm: 9999 })).bpm).toBe(300);
+    expect(parseSettings(JSON.stringify({ ...full, bpm: 'x' })).bpm).toBe(120);
+    expect(parseSettings(serializeSettings(full))).toMatchObject({ metronomeOn: true, bpm: 150 });
   });
 });

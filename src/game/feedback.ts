@@ -8,6 +8,7 @@
  * function of the log and the current media time (a paused clip keeps its feedback on screen).
  */
 import type { HitResult, Side } from './hits';
+import { onBeatBonus, type BeatTiming } from './metronome';
 
 /** How long the target flash, the score popup and the miss marker last. */
 export const flashSec = 0.5;
@@ -15,8 +16,10 @@ export const popupSec = 1.2;
 /** How long a hit pops the target's center dot (during a round, when the circles are faded out). */
 export const pulseSec = 0.35;
 export const missMarkerSec = 2;
+/** How long the ripple from an on-beat hit grows and fades (SPEC 6.12). */
+export const rippleSec = 0.7;
 /** The longest any feedback lasts; older entries are dropped. */
-const maxLifeSec = Math.max(flashSec, popupSec, missMarkerSec);
+const maxLifeSec = Math.max(flashSec, popupSec, missMarkerSec, rippleSec);
 /** The most entries kept (a juggler throws a few peaks a second). */
 const maxEntries = 64;
 
@@ -33,6 +36,10 @@ export interface FeedbackEntry {
   targetXPx: number;
   targetYPx: number;
   radiusPx: number;
+  /** A hit on the metronome's beat: it gets a ripple and the bonus (SPEC 6.12). */
+  onBeat: boolean;
+  /** The bonus points shown in the popup, 0 for none. */
+  bonus: number;
 }
 
 export interface ActiveFeedback {
@@ -66,7 +73,8 @@ export class FeedbackLog {
   private entries: FeedbackEntry[] = [];
 
   /** Records a result, shown from the frame it was detected on. */
-  add(result: HitResult): FeedbackEntry {
+  add(result: HitResult, timing: BeatTiming | null = null): FeedbackEntry {
+    const onBeat = result.hit && timing === 'onBeat';
     const entry: FeedbackEntry = {
       hit: result.hit,
       side: result.side,
@@ -77,6 +85,8 @@ export class FeedbackLog {
       targetXPx: result.peak.xPx - result.dxPx,
       targetYPx: result.peak.yPx - result.dyPx,
       radiusPx: result.radiusPx,
+      onBeat,
+      bonus: onBeat ? onBeatBonus : 0,
     };
     this.entries.push(entry);
     if (this.entries.length > maxEntries) this.entries.splice(0, this.entries.length - maxEntries);

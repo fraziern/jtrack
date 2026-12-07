@@ -25,7 +25,8 @@ const result = (side: Side, hit: boolean, score: number, dyPx = 0): HitResult =>
   radiusPx: 40,
 });
 
-const run = (results: HitResult[]): SessionStats => results.reduce(addResult, emptyStats());
+const run = (results: HitResult[]): SessionStats =>
+  results.reduce((s, r) => addResult(s, r), emptyStats());
 
 describe('SessionStats', () => {
   it('starts empty, with nothing to average', () => {
@@ -120,5 +121,24 @@ describe('SessionStats', () => {
     const snapshot = JSON.stringify(before);
     addResult(before, result('left', true, 50, 3));
     expect(JSON.stringify(before)).toBe(snapshot);
+  });
+});
+
+describe('metronome timing', () => {
+  it('counts hits on the beat, early and late, and adds the bonus to an on-beat hit', () => {
+    let s = emptyStats();
+    s = addResult(s, result('left', true, 80, 0), 'onBeat');
+    s = addResult(s, result('right', true, 60, 0), 'early');
+    s = addResult(s, result('left', true, 70, 0), 'late');
+    s = addResult(s, result('right', true, 50, 0), null);
+    const sum = summarize(s);
+    expect([sum.onBeat, sum.early, sum.late]).toEqual([1, 1, 1]);
+    expect(sum.totalScore).toBe(80 + 50 + 60 + 70 + 50);
+    expect(sum.left.score).toBe(80 + 50 + 70);
+  });
+
+  it('ignores the timing of a miss', () => {
+    const s = addResult(emptyStats(), result('left', false, 0, 0), 'onBeat');
+    expect(summarize(s)).toMatchObject({ onBeat: 0, totalScore: 0 });
   });
 });

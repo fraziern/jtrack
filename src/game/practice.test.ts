@@ -16,7 +16,7 @@ const box = { x1: 100, y1: 50, x2: 500, y2: 450 }; // 400 x 400, center line x =
 describe('ApexMarks', () => {
   it('fades linearly and hides marks older than the fade', () => {
     const marks = new ApexMarks();
-    marks.add({ xPx: 1, yPx: 2, tSec: 10 });
+    marks.add({ xPx: 1, yPx: 2, tSec: 10, apexSec: 10 });
     expect(marks.active(10, 30)[0]?.alpha).toBe(1);
     expect(marks.active(25, 30)[0]?.alpha).toBeCloseTo(0.5);
     expect(marks.active(40, 30)).toEqual([]);
@@ -24,27 +24,27 @@ describe('ApexMarks', () => {
 
   it('a longer fade brings back a mark a shorter one hid', () => {
     const marks = new ApexMarks();
-    marks.add({ xPx: 1, yPx: 2, tSec: 0 });
+    marks.add({ xPx: 1, yPx: 2, tSec: 0, apexSec: 0 });
     expect(marks.active(40, 30)).toEqual([]);
     expect(marks.active(40, 60)).toHaveLength(1);
   });
 
   it('forgets marks older than the longest fade when a new one is added', () => {
     const marks = new ApexMarks();
-    marks.add({ xPx: 1, yPx: 2, tSec: 0 });
-    marks.add({ xPx: 3, yPx: 4, tSec: 200 });
+    marks.add({ xPx: 1, yPx: 2, tSec: 0, apexSec: 0 });
+    marks.add({ xPx: 3, yPx: 4, tSec: 200, apexSec: 200 });
     expect(marks.count).toBe(1);
   });
 
   it('a mark from the future (a seek back) is full strength, not negative', () => {
     const marks = new ApexMarks();
-    marks.add({ xPx: 1, yPx: 2, tSec: 50 });
+    marks.add({ xPx: 1, yPx: 2, tSec: 50, apexSec: 50 });
     expect(marks.active(40, 30)[0]?.alpha).toBe(1);
   });
 
   it('keeps a bounded number and clears', () => {
     const marks = new ApexMarks();
-    for (let i = 0; i < 1000; i++) marks.add({ xPx: i, yPx: 0, tSec: 0 });
+    for (let i = 0; i < 1000; i++) marks.add({ xPx: i, yPx: 0, tSec: 0, apexSec: 0 });
     expect(marks.count).toBe(600);
     marks.clear();
     expect(marks.count).toBe(0);

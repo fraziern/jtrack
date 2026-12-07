@@ -24,6 +24,8 @@ export interface ApexMark {
   yPx: number;
   /** The frame time the peak was detected on. */
   tSec: number;
+  /** The apex time itself, sub-frame (for matching a metronome to the throws). */
+  apexSec: number;
 }
 
 export interface FadingMark {
@@ -54,6 +56,11 @@ export class ApexMarks {
 
   clear(): void {
     this.marks = [];
+  }
+
+  /** The apex times of the marks kept, oldest first. */
+  apexTimesSec(): number[] {
+    return this.marks.map((m) => m.apexSec);
   }
 
   /** The marks still visible at `nowSec`, with their opacity (a longer `fadeSec` brings older ones back). */

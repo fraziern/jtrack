@@ -1165,7 +1165,12 @@ function scorePeaks(tSec: number): { tSec: number }[] {
   for (const peak of peaks) {
     if (practiceToggle.checked) {
       // Practice (SPEC 5.2): the apex leaves a fading dot and is not scored.
-      practiceMarks.add({ xPx: peak.xPx, yPx: peak.yPx, tSec: peak.detectedSec });
+      practiceMarks.add({
+        xPx: peak.xPx,
+        yPx: peak.yPx,
+        tSec: peak.detectedSec,
+        apexSec: peak.tSec,
+      });
       peakCounts.off++;
       trackLog.peak(peak, 'off');
       continue;

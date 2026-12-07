@@ -13,6 +13,7 @@
  *   measures spread, not how far off-target (that is the mean offset, reported as the bias).
  */
 import type { HitResult, Side } from './hits';
+import { onBeatBonus, type BeatTiming } from './metronome';
 
 export interface SideCounts {
   scored: number;
@@ -44,6 +45,10 @@ export interface SessionStats {
   right: SideCounts;
   /** Vertical offset of each peak from its target's center, px (negative is above it). */
   dyPx: Running;
+  /** Hits by timing against the metronome (SPEC 6.12); all 0 while it is off. */
+  onBeat: number;
+  early: number;
+  late: number;
 }
 
 export function emptyStats(): SessionStats {
@@ -56,6 +61,9 @@ export function emptyStats(): SessionStats {
     left: { scored: 0, hits: 0, score: 0 },
     right: { scored: 0, hits: 0, score: 0 },
     dyPx: { n: 0, mean: 0, m2: 0 },
+    onBeat: 0,
+    early: 0,
+    late: 0,
   };
 }
 
@@ -75,18 +83,27 @@ function addSample(run: Running, x: number): Running {
 }
 
 /** The stats after one more scored peak. Returns new totals; the argument is not changed. */
-export function addResult(stats: SessionStats, result: HitResult): SessionStats {
+export function addResult(
+  stats: SessionStats,
+  result: HitResult,
+  timing: BeatTiming | null = null,
+): SessionStats {
+  const timed = result.hit ? timing : null; // only a hit is on the beat, early or late
+  const bonus = timed === 'onBeat' ? onBeatBonus : 0;
   const streak = result.hit ? stats.streak + 1 : 0;
   const side: Side = result.side;
   return {
     scored: stats.scored + 1,
     hits: stats.hits + (result.hit ? 1 : 0),
-    scoreSum: stats.scoreSum + result.score,
+    scoreSum: stats.scoreSum + result.score + bonus,
     streak,
     bestStreak: Math.max(stats.bestStreak, streak),
-    left: side === 'left' ? addSide(stats.left, result.hit, result.score) : stats.left,
-    right: side === 'right' ? addSide(stats.right, result.hit, result.score) : stats.right,
+    left: side === 'left' ? addSide(stats.left, result.hit, result.score + bonus) : stats.left,
+    right: side === 'right' ? addSide(stats.right, result.hit, result.score + bonus) : stats.right,
     dyPx: Number.isFinite(result.dyPx) ? addSample(stats.dyPx, result.dyPx) : stats.dyPx,
+    onBeat: stats.onBeat + (timed === 'onBeat' ? 1 : 0),
+    early: stats.early + (timed === 'early' ? 1 : 0),
+    late: stats.late + (timed === 'late' ? 1 : 0),
   };
 }
 
@@ -116,6 +133,10 @@ export interface StatsSummary {
   heightStdPx: number | null;
   /** Mean peak height offset from the target center, px (negative is above it); null before the first throw. */
   heightBiasPx: number | null;
+  /** Hits on the beat, just before it and just after it (SPEC 6.12). */
+  onBeat: number;
+  early: number;
+  late: number;
 }
 
 function summarizeSide(c: SideCounts): SideSummary {
@@ -136,5 +157,8 @@ export function summarize(stats: SessionStats): StatsSummary {
     right: summarizeSide(stats.right),
     heightStdPx: stats.dyPx.n >= 2 ? Math.sqrt(stats.dyPx.m2 / (stats.dyPx.n - 1)) : null,
     heightBiasPx: stats.dyPx.n >= 1 ? stats.dyPx.mean : null,
+    onBeat: stats.onBeat,
+    early: stats.early,
+    late: stats.late,
   };
 }

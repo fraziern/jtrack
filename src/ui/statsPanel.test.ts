@@ -37,7 +37,7 @@ describe('statsRows', () => {
     result('left', true, 100, -4),
     result('left', true, 60, 6),
     result('right', false, 0, 30),
-  ].reduce(addResult, emptyStats());
+  ].reduce((s, r) => addResult(s, r), emptyStats());
   const rows = (mirrored: boolean): Record<string, string> =>
     Object.fromEntries(statsRows(summarize(stats), mirrored));
 
@@ -94,7 +94,7 @@ describe('scoreboardText', () => {
       result('left', true, 60, 6),
       result('right', false, 0, 30),
       result('right', true, 40, 1),
-    ].reduce(addResult, emptyStats()),
+    ].reduce((s, r) => addResult(s, r), emptyStats()),
   );
 
   it('counts points per side in points mode, by the side drawn on screen', () => {

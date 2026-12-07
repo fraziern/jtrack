@@ -46,6 +46,18 @@ describe('parseHistory / serializeHistory', () => {
     expect(parseHistory(text).map((r) => r.points)).toEqual([7]);
   });
 
+  it('keeps the metronome fields together, or drops them', () => {
+    const withBeat = { ...round(), bpm: 120, onBeat: 5, early: 2, late: 1 };
+    const text = JSON.stringify({
+      version: historyVersion,
+      records: [withBeat, { ...round(), bpm: 120, onBeat: 5 }, round()],
+    });
+    const got = parseHistory(text);
+    expect(got[0]).toMatchObject({ bpm: 120, onBeat: 5, early: 2, late: 1 });
+    expect(got[1]).not.toHaveProperty('bpm');
+    expect(got[2]).not.toHaveProperty('onBeat');
+  });
+
   it('skips bad records and keeps the good ones', () => {
     const text = JSON.stringify({
       version: historyVersion,

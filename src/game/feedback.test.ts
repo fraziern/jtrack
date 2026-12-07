@@ -138,4 +138,15 @@ describe('FeedbackLog', () => {
     log.clear();
     expect(log.active(10)).toHaveLength(0);
   });
+
+  it('marks an on-beat hit with the bonus, and nothing else', () => {
+    const log = new FeedbackLog();
+    const on = log.add(result({ detectedSec: 10 }), 'onBeat');
+    expect([on.onBeat, on.bonus]).toEqual([true, 50]);
+    const early = log.add(result({ detectedSec: 10 }), 'early');
+    expect([early.onBeat, early.bonus]).toEqual([false, 0]);
+    const miss = log.add(result({ hit: false, score: 0, detectedSec: 10 }), 'onBeat');
+    expect([miss.onBeat, miss.bonus]).toEqual([false, 0]);
+    expect(log.add(result({ detectedSec: 10 })).onBeat).toBe(false);
+  });
 });

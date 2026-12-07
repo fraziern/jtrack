@@ -51,6 +51,7 @@ import { AudioFeedback } from './ui/audioFeedback';
 import { Metronome } from './ui/metronome';
 import {
   beatOffsetSec,
+  apexWallSec,
   bpmFromApexes,
   classifyTiming,
   clampBpm,
@@ -650,7 +651,10 @@ matchBpmButton.addEventListener('click', () => {
   say(`Tempo set to ${String(bpm)} BPM`);
 });
 metronomeToggle.addEventListener('change', () => {
-  if (!metronomeToggle.checked) metronome.stop();
+  if (!metronomeToggle.checked) {
+    metronome.stop();
+    roundBpm = null; // the rest of the round is without it
+  }
   renderStats();
   persistSoon();
 });
@@ -904,13 +908,13 @@ byId('suggest-button', HTMLButtonElement).addEventListener('click', () => {
   persistSoon();
   videoCanvas.draw();
 });
-/** Stops practice and counts down to scoring (the Start button, or a click on the video). */
 /** Ticks from the end of the countdown to the end of the round, when the switch is on. */
 function startMetronome(): void {
   if (!metronomeToggle.checked) return;
   metronome.start(bpm);
   roundBpm = metronome.running ? bpm : null; // not without audio
 }
+/** Stops practice and counts down to scoring (the Start button, or a click on the video). */
 function startScoring(): void {
   if (countdown.running) return;
   if (patternBox.box === null) {
@@ -1266,12 +1270,16 @@ function scorePeaks(frame: FrameEvent): { tSec: number }[] {
     // Against the metronome's beat (SPEC 6.12): the apex on the wall clock, from this frame's.
     let timing: BeatTiming | null = null;
     if (grid !== null) {
-      const frameWallSec =
-        (activeSource?.kind === 'camera'
+      // A camera frame's capture time when the browser gives it, else when its callback ran (late
+      // by the camera's latency: hits read late); a clip frame, when it is shown.
+      const frameWallMs =
+        activeSource?.kind === 'camera'
           ? (frame.captureTimeMs ?? frame.nowMs)
-          : frame.expectedDisplayTimeMs) / 1000;
-      const apexWallSec = frameWallSec - (frame.mediaTimeSec - peak.tSec) / frame.playbackRate;
-      const offsetSec = beatOffsetSec(grid, apexWallSec);
+          : frame.expectedDisplayTimeMs;
+      const offsetSec = beatOffsetSec(
+        grid,
+        apexWallSec(frameWallMs / 1000, frame.mediaTimeSec, peak.tSec, frame.playbackRate),
+      );
       timing = classifyTiming(offsetSec);
       if (record.k === 'p') record.bo = Math.round(offsetSec * 1000);
       if (result?.hit === true) {
@@ -1291,7 +1299,7 @@ function scorePeaks(frame: FrameEvent): { tSec: number }[] {
     roundThrows.push(roundThrow(result, roundTimeline));
     renderStats();
     // The hit tones are off while the metronome runs: its tick and the on-beat tail are the sound.
-    if (result.hit && !metronomeToggle.checked) audio.playHit(result.score);
+    if (result.hit && roundBpm === null) audio.playHit(result.score);
     if (timing === 'onBeat' && result.hit) metronome.playOnBeatTail();
     // The side as drawn: the mirrored display swaps the video-space sides.
     const shownSide = screenSide(result.side, videoCanvas.mirrored);

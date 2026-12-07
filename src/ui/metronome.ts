@@ -54,16 +54,29 @@ export class Metronome {
     if (ctx?.state !== 'running') return;
     const periodSec = periodSecOf(clampBpm(bpm));
     this.nextTickCtxSec = ctx.currentTime + firstTickDelaySec;
-    // When the first tick is heard: now, plus the wait, plus the output's own latency.
-    const latencySec = ctx.outputLatency > 0 ? ctx.outputLatency : ctx.baseLatency;
-    this.gridNow = {
-      originSec: performance.now() / 1000 + firstTickDelaySec + latencySec,
-      periodSec,
-    };
+    this.gridNow = { originSec: this.heardAtWallSec(ctx, this.nextTickCtxSec), periodSec };
     this.timer = setInterval(() => {
       this.schedule(periodSec);
     }, lookMs);
     this.schedule(periodSec);
+  }
+
+  /**
+   * When audio-clock time `ctxSec` is heard, on the `performance.now()` clock. The context's own
+   * output timestamp pairs a context time with the wall time it leaves the speaker (latency
+   * included); without one, the current time plus the reported output latency.
+   */
+  private heardAtWallSec(ctx: AudioContext, ctxSec: number): number {
+    const out = ctx.getOutputTimestamp();
+    if (
+      out.contextTime !== undefined &&
+      out.performanceTime !== undefined &&
+      out.performanceTime > 0
+    ) {
+      return out.performanceTime / 1000 + (ctxSec - out.contextTime);
+    }
+    const latencySec = ctx.outputLatency > 0 ? ctx.outputLatency : ctx.baseLatency;
+    return performance.now() / 1000 + (ctxSec - ctx.currentTime) + latencySec;
   }
 
   stop(): void {

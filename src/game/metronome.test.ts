@@ -9,7 +9,8 @@ import {
   maxBpm,
   minBpm,
   periodSecOf,
-  pulseSec,
+  beatPulseSec,
+  apexWallSec,
 } from './metronome';
 
 const grid = { originSec: 10, periodSec: 0.5 };
@@ -53,17 +54,26 @@ describe('beatPulse', () => {
   it('peaks at a beat and eases out to zero', () => {
     expect(beatPulse(grid, 10)).toBe(1);
     expect(beatPulse(grid, 10.5)).toBeCloseTo(1);
-    const mid = beatPulse(grid, 10 + pulseSec / 2);
+    const mid = beatPulse(grid, 10 + beatPulseSec / 2);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
-    expect(beatPulse(grid, 10 + pulseSec)).toBeCloseTo(0);
-    expect(beatPulse(grid, 10 + pulseSec + 0.01)).toBe(0);
+    expect(beatPulse(grid, 10 + beatPulseSec)).toBeCloseTo(0);
+    expect(beatPulse(grid, 10 + beatPulseSec + 0.01)).toBe(0);
     expect(beatPulse(grid, 10.4)).toBe(0);
   });
 
   it('is 0 without a grid and before the first beat', () => {
     expect(beatPulse(null, 10)).toBe(0);
     expect(beatPulse(grid, 9.9)).toBe(0);
+  });
+});
+
+describe('apexWallSec', () => {
+  it('puts an apex before its frame by the media time between them', () => {
+    expect(apexWallSec(100, 5.2, 5.0, 1)).toBeCloseTo(99.8);
+    expect(apexWallSec(100, 5.2, 5.0, 0.5)).toBeCloseTo(99.6); // slow motion: real time is longer
+    expect(apexWallSec(100, 5.2, 5.0, 2)).toBeCloseTo(99.9);
+    expect(apexWallSec(100, 5.2, 5.0, 0)).toBeCloseTo(99.8); // a stopped clip: as at normal speed
   });
 });
 

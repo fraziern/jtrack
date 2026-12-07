@@ -114,6 +114,19 @@ describe('rescore with other radii, and rebuildRun', () => {
   });
 });
 
+describe('rebuildRun and the metronome (SPEC 6.12)', () => {
+  it('keeps each peak’s timing: the bonus goes to a hit that is on the beat after rescoring', () => {
+    const onBeatHit: RunPeak = { ...runPeak(400, 300, 1), timing: 'onBeat' };
+    const onBeatMiss: RunPeak = { ...runPeak(400, 500, 2), timing: 'onBeat' }; // a miss: no bonus
+    const early: RunPeak = { ...runPeak(800, 300, 3), timing: 'early' };
+    const { stats } = rebuildRun([onBeatHit, onBeatMiss, early], new RoundTimeline());
+    expect([stats.onBeat, stats.early, stats.late]).toEqual([1, 1, 0]);
+    // A shift that moves the first throw out of its target loses the bonus with the hit.
+    const moved = rescore([onBeatHit], { dxPx: 0, dyPx: 200 });
+    expect(rebuildRun(moved, new RoundTimeline()).stats.onBeat).toBe(0);
+  });
+});
+
 describe('AutoCorrector', () => {
   /** Four scored throws, 0.5 s apart from `tSec`, `dyPx` below the targets. */
   const throws = (a: AutoCorrector, tSec: number, dyPx = 20): void => {

@@ -15,7 +15,7 @@ export const defaultBpm = 120;
 export const onBeatWindowSec = 0.06;
 /** Beyond the on-beat window and up to this far before or after a beat is early or late. */
 export const nearBeatWindowSec = 0.15;
-/** Extra points for an on-beat hit (Points mode; a hit scores 0 to 100). */
+/** Extra points for an on-beat hit (Points mode): a hit scores 0 to 100, so one on the beat can reach 150. */
 export const onBeatBonus = 50;
 
 export type BeatTiming = 'onBeat' | 'early' | 'late';
@@ -40,6 +40,21 @@ export function beatOffsetSec(grid: BeatGrid, tSec: number): number {
   return tSec - (grid.originSec + k * grid.periodSec);
 }
 
+/**
+ * When an apex happened on the wall clock: the frame's own time, minus how long before the frame the
+ * apex was (media seconds, divided by the playback rate to get real seconds). A rate of 0 or less
+ * counts as 1. `frameWallSec` is when the frame physically happened (camera) or is shown (clip).
+ */
+export function apexWallSec(
+  frameWallSec: number,
+  frameMediaSec: number,
+  apexMediaSec: number,
+  playbackRate: number,
+): number {
+  const rate = playbackRate > 0 ? playbackRate : 1;
+  return frameWallSec - (frameMediaSec - apexMediaSec) / rate;
+}
+
 /** On the beat, early (just before it), late (just after it), or null when it is nowhere near one. */
 export function classifyTiming(offsetSec: number): BeatTiming | null {
   const a = Math.abs(offsetSec);
@@ -49,15 +64,15 @@ export function classifyTiming(offsetSec: number): BeatTiming | null {
 }
 
 /** How long a beat's pulse lasts. */
-export const pulseSec = 0.18;
+export const beatPulseSec = 0.18;
 
-/** 1 right at the beat, easing out to 0 at `pulseSec` after it; 0 before the first beat. */
+/** 1 right at the beat, easing out to 0 at `beatPulseSec` after it; 0 before the first beat. */
 export function beatPulse(grid: BeatGrid | null, nowSec: number): number {
   if (grid === null) return 0;
   const since = (nowSec - grid.originSec) % grid.periodSec;
   const s = nowSec < grid.originSec ? Number.NaN : since;
-  if (!(s >= 0) || s >= pulseSec) return 0;
-  return (1 - s / pulseSec) ** 2;
+  if (!(s >= 0) || s >= beatPulseSec) return 0;
+  return (1 - s / beatPulseSec) ** 2;
 }
 
 /**

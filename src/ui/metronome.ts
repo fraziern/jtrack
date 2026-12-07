@@ -59,9 +59,14 @@ export class Metronome {
   pulse(): number {
     const ctx = this.audio.context;
     if (this.timer === null || ctx === null) return 0;
-    const heardSec = ctx.currentTime - ctx.outputLatency;
-    const last = this.ticksSec.filter((t) => t <= heardSec).pop();
-    return last === undefined ? 0 : beatPulse(heardSec - last);
+    // `outputLatency` is missing in some browsers (then NaN here): no compensation.
+    const latencySec = Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : 0;
+    const heardSec = ctx.currentTime - latencySec;
+    for (let i = this.ticksSec.length - 1; i >= 0; i--) {
+      const tick = this.ticksSec[i] ?? Number.POSITIVE_INFINITY;
+      if (tick <= heardSec) return beatPulse(heardSec - tick);
+    }
+    return 0;
   }
 
   private schedule(): void {

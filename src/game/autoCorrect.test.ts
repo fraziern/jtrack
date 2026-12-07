@@ -231,3 +231,16 @@ describe('AutoCorrector', () => {
     expect(a.take(30)).toBeNull();
   });
 });
+
+describe('rebuildRun keeps the metronome data', () => {
+  it('keeps each throw’s tempo class and arcade bonus, so a rescore does not lose them', () => {
+    const peaks: RunPeak[] = [
+      { ...runPeak(400, 300, 1), tempo: 'onTempo', bonus: 100 },
+      { ...runPeak(800, 300, 2), tempo: 'fast' },
+      { ...runPeak(400, 300, 3), tempo: 'slow' },
+    ];
+    const after = rescore(peaks, { dxPx: 0, dyPx: 10 });
+    const { stats } = rebuildRun(after, new RoundTimeline());
+    expect(stats).toMatchObject({ onTempo: 1, fast: 1, slow: 1, bonusPoints: 100 });
+  });
+});

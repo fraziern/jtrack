@@ -68,6 +68,8 @@ export function classifyTempo(tempo: RollingTempo | null, targetBpm: number): Te
 
 /** Throws needed before Match my throws suggests a tempo. */
 const minMarksForSuggestion = 4;
+/** The rolling tempo only looks at the last few beats, so this many recent throw times are enough. */
+export const maxThrowsKept = 32;
 
 /**
  * The BPM that matches practice throws: the median interval between consecutive apexes is one
@@ -115,7 +117,8 @@ export function metronomeMetrics(throwTimesSec: readonly number[], bpm: number):
   let slow = 0;
   const variations: number[] = [];
   for (let i = 0; i < throwTimesSec.length; i++) {
-    const tempo = rollingTempo(throwTimesSec.slice(0, i + 1));
+    // A window of recent throws is enough (the tempo looks at the last few beats).
+    const tempo = rollingTempo(throwTimesSec.slice(Math.max(0, i + 1 - maxThrowsKept), i + 1));
     if (tempo !== null) variations.push(tempo.variation);
     const c = classifyTempo(tempo, bpm);
     if (c === 'onTempo') onTempo++;

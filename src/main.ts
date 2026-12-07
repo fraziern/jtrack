@@ -12,11 +12,13 @@ import { drawTracks } from './ui/trackOverlay';
 import {
   bpmFromApexes,
   clampBpm,
+  maxThrowsKept,
   classifyTempo,
   rollingTempo,
   type TempoClass,
 } from './game/metronome';
 import { ArcadeTracker } from './game/arcade';
+import { dropSec } from './game/drop';
 import { ArcadePopups } from './ui/arcadePopups';
 import { SoundPack } from './ui/soundPack';
 import { Metronome } from './ui/metronome';
@@ -596,6 +598,7 @@ const metronomeTailToggle = byId('metronome-tail-toggle', HTMLInputElement);
 const bpmNow = (): number => clampBpm(Number(bpmSlider.value));
 function setBpm(bpm: number): void {
   const value = clampBpm(bpm);
+  if (metronome.running) roundBpm = value; // the dashboard judges against the last tempo
   bpmSlider.value = String(value);
   bpmLabel.textContent = `${String(value)} BPM`;
   metronome.setBpm(value);
@@ -630,7 +633,10 @@ matchBpmButton.addEventListener('click', () => {
 metronomeToggle.addEventListener('change', () => {
   // On mid-round it starts now; off, it stops.
   if (!metronomeToggle.checked) metronome.stop();
-  else if (roundRunning()) metronome.start(bpmNow());
+  else if (roundRunning()) {
+    roundBpm = bpmNow();
+    metronome.start(roundBpm);
+  }
   persistSoon();
 });
 metronomePulseToggle.addEventListener('change', persistSoon);
@@ -1321,6 +1327,10 @@ function autoCorrectTargets(tSec: number): void {
 function scorePeaks(tSec: number): { tSec: number }[] {
   const peaks = peakDetector.update(tSec, tracker.tracks, tracker.gravityPxPerS2);
   const pair = targets.circles;
+  // After a drop or a pause the throw rate is no longer on tempo, and the tail should stop.
+  const lastThrowSec = throwTimesSec[throwTimesSec.length - 1];
+  if (metronome.onTempo && lastThrowSec !== undefined && tSec - lastThrowSec >= dropSec)
+    metronome.onTempo = false;
   // Not during the Start countdown (a round's Again), and not once the round's dashboard is up.
   const scoring =
     pair !== null &&
@@ -1355,6 +1365,7 @@ function scorePeaks(tSec: number): { tSec: number }[] {
     let tempo: TempoClass | null = null;
     if (result !== null && metronome.running) {
       throwTimesSec.push(peak.tSec);
+      if (throwTimesSec.length > maxThrowsKept) throwTimesSec.shift();
       tempo = classifyTempo(rollingTempo(throwTimesSec), bpmNow());
       metronome.onTempo = tempo === 'onTempo';
     }

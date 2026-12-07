@@ -5,7 +5,7 @@ export const popupLifeMs = 1800;
 /** A popup starts at least this long after the one before it, so two never write over each other. */
 export const popupGapMs = 650;
 /** The most popups waiting; a longer line drops the oldest waiting one. */
-const maxQueued = 4;
+const maxQueued = 6;
 
 /**
  * Arcade-style popups (SPEC 5.11): big colorful messages that appear at the bottom of the stage

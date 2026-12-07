@@ -109,8 +109,8 @@ const quantile = (sorted: readonly number[], q: number): number =>
  * A pattern box implied by the practice throws, for when none was drawn (the setup flow no longer
  * starts with drawing one): centered on the middle of the throws, 1.5 times their spread wide
  * (10th to 90th percentile, so a stray apex does not stretch it), the median apex a tenth of its
- * height below the top. The box is only the targets' reference frame, so it stays hidden; radius
- * presets are fractions of its width. Null with too few throws or no spread.
+ * height below the top. The box is only the targets' reference frame, so it stays hidden; the target
+ * radius is a fraction of its width. Null with too few throws or no spread.
  */
 export function autoBox(
   marks: readonly { xPx: number; yPx: number }[],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoundThrow } from '../../game/roundLog';
 import { changeText } from './metricsView';
-import { offsetPoints } from './seriesView';
+import { offsetCharts, offsetPoints } from './seriesView';
 
 const at = (tSec: number, segment = 0): RoundThrow => ({
   tSec,
@@ -38,5 +38,35 @@ describe('changeText', () => {
     expect(changeText(5.2, 5)).toBe('±0');
     expect(changeText(null, 5)).toBe('');
     expect(changeText(5, null)).toBe('');
+  });
+});
+
+describe('offsetCharts', () => {
+  const throws: RoundThrow[] = [
+    { ...at(1), side: 'left', upRadii: 0.5, outRadii: 0.1 },
+    { ...at(2), side: 'right', upRadii: -0.2, outRadii: 0.3 },
+  ];
+  const data = {
+    throws,
+    endSec: 10,
+    tempo: { series: [], averageBpm: null, minBpm: null, maxBpm: null },
+    sides: ['left', 'right'] as const,
+  };
+
+  it('splits by direction: a chart each for height and sideways, a line per side', () => {
+    const charts = offsetCharts(data, [], 'direction');
+    expect(charts.map((c) => c.series.map((s) => s.className))).toEqual([
+      ['dash-left', 'dash-right'],
+      ['dash-left', 'dash-right'],
+    ]);
+    expect(charts[0]?.series[0]?.points.map((p) => p.value)).toEqual([0.5]);
+    expect(charts[1]?.series[1]?.points.map((p) => p.value)).toEqual([0.3]);
+  });
+
+  it('splits by side: a chart per circle with a height and a sideways line', () => {
+    const charts = offsetCharts(data, [], 'side');
+    expect(charts.map((c) => c.label)).toEqual(['Left circle', 'Right circle']);
+    expect(charts[1]?.series.map((s) => s.className)).toEqual(['dash-up', 'dash-out']);
+    expect(charts[1]?.series[0]?.points.map((p) => p.value)).toEqual([-0.2]);
   });
 });

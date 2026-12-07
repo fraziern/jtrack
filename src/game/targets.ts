@@ -6,7 +6,7 @@
  * the box's vertical center line (CLAUDE.md: targets are always symmetrical). The stored target is
  * the right-hand one: `xFrac` is its distance from the center line in half box widths, `yFrac` its
  * height below the box top in box heights (negative is above the box), `radiusFrac` its radius in
- * box widths (SPEC 5.2's difficulty presets are fractions of the box width).
+ * box widths (the radius is a fraction of the box width).
  */
 import { centerXPx, type PatternBox } from './patternBox';
 

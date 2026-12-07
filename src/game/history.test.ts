@@ -38,6 +38,14 @@ describe('parseHistory / serializeHistory', () => {
     expect(parseHistory(JSON.stringify({ version: historyVersion, records: 5 }))).toEqual([]);
   });
 
+  it('still loads a record saved with a difficulty (removed in 6.10)', () => {
+    const text = JSON.stringify({
+      version: historyVersion,
+      records: [{ ...round({ points: 7 }), difficulty: 'hard' }],
+    });
+    expect(parseHistory(text).map((r) => r.points)).toEqual([7]);
+  });
+
   it('skips bad records and keeps the good ones', () => {
     const text = JSON.stringify({
       version: historyVersion,

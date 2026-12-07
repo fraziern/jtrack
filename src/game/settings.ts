@@ -87,10 +87,6 @@ function parseBox(v: unknown): SavedBox | null {
 }
 
 /**
- * Settings from stored text. Anything unreadable (bad JSON, another version, a field of the wrong
- * type) gives the defaults for that field, never an error: a bad save must not stop the app.
- */
-/**
  * The saved radius. Setups from before 6.10 kept one radius per difficulty preset: take the
  * selected preset's, or the one `radiusFrac` of the oldest saves.
  */
@@ -101,6 +97,10 @@ function savedRadius(raw: Record<string, unknown>): unknown {
   return undefined;
 }
 
+/**
+ * Settings from stored text. Anything unreadable (bad JSON, another version, a field of the wrong
+ * type) gives the defaults for that field, never an error: a bad save must not stop the app.
+ */
 export function parseSettings(text: string | null): Settings {
   if (text === null) return defaultSettings;
   let raw: unknown;

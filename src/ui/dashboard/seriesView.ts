@@ -24,7 +24,7 @@ interface Point {
   title: string;
 }
 
-interface Chart {
+export interface Chart {
   label: string;
   series: { className: string; points: Point[] }[];
   yMin: number;
@@ -76,7 +76,11 @@ const offsetRules: Chart['rules'] = [
   { at: -1, label: '−1', className: 'dash-edge' },
 ];
 
-function offsetCharts(data: SeriesData, drops: readonly Period[], split: SeriesSplit): Chart[] {
+export function offsetCharts(
+  data: SeriesData,
+  drops: readonly Period[],
+  split: SeriesSplit,
+): Chart[] {
   const extent = offsetExtent(data.throws.flatMap((t) => [t.upRadii, t.outRadii]));
   const base = { yMin: -extent, yMax: extent, rules: offsetRules, empty: 'no throws' };
   const own = data.sides.map((side) => data.throws.filter((t) => t.side === side));

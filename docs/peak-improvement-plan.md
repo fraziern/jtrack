@@ -94,3 +94,17 @@ Work on a separate git branch (experiments do not go on `main`). Keep the model 
 L2 reaches the target with color search off, but A1 loses 2 matches, so a blanket switch-off is not "no clip worse". Open: turn color search off automatically in dim light, and/or fix the peak detector (step 2) so blobs and restarts stop costing peaks.
 
 **Decision (2026-12-07):** do the peak detector change (step 2) first. **Whatever step 2 achieves, still test option 2 afterwards** (turn color search off automatically in dim or washed-out light): with color search off L2 reached 49.3 of 50 and mean error 0.08, which may beat what the detector change alone gives. Compare the two, and the two combined, on all five clips before deciding what ships.
+
+**Step 2 and option 2, headless, 3 runs each (matched mean / extra mean / mean error):**
+
+| Clip | Baseline (blobs on) | Detector fix, blobs on | Color search off, old code | Fix + color search off |
+| ---- | ------------------- | ---------------------- | -------------------------- | ---------------------- |
+| L2   | 42.7 / 0.3 / 0.18   | 44.0 / 0.7 / 0.13      | 49.3 / 0.3 / 0.08          | **50 / 0 / 0.08**      |
+| K1   | 49.7 / 0 / 0.08     | 49.7 / 0.3 / 0.08      | 50 / 0 / 0.10              | 50 / 2.3 / 0.08        |
+| J1   | 25.3 / 12 / 0.17    | 23.7 / 15.7 / 0.18     | 27.5 / 7.5 / 0.26          | 26 / 9 / 0.26          |
+| G3   | 50.3 / 4 / 0.12     | 50.7 / 4 / 0.16        | 51 / 4.5 / 0.07            | 50.7 / 4 / 0.08        |
+| A1   | 47.0 / 0 / 0.10     | 46.7 / 0.3 / 0.10      | 45 / 1 / 0.07              | 47.3 / 0 / 0.09        |
+
+- The detector fix alone fails (L2 44, under 45; J1 worse). Replay predicted L2 47-49 because it reuses the live blobs, so replay cannot judge this change.
+- Color search off alone fails on A1 (-2). Together the two meet the L2 target (50 of 50) and A1 is back to baseline.
+- Remaining misses against the acceptance rules: K1 extras +2.3 (limit +2) and J1 mean error +0.09 (limit +0.05; its error is a few large outliers).

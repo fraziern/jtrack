@@ -15,6 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describeLogDetector } from './logInfo.ts';
+import { ballCountOfClip, checkLabels, labelCheckLines } from '../src/labeler/labelCheck.ts';
 import type { TrackLogMeta } from '../src/track/trackLog.ts';
 import {
   evaluateDetections,
@@ -49,6 +50,8 @@ if (!existsSync(labelsFile)) {
   throw new Error(`No labels at ${labelsFile}: label the clip with /labeler.html first`);
 }
 const labels = (JSON.parse(readFileSync(labelsFile, 'utf8')) as { frames: LabeledFrame[] }).frames;
+for (const line of labelCheckLines(checkLabels(labels, ballCountOfClip(clipName))))
+  console.log(line);
 
 const detections: LoggedDetection[] = [];
 const frameTimes: number[] = [];

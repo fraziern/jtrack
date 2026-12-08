@@ -26,6 +26,7 @@ os.environ["YOLO_OFFLINE"] = "1"  # before ultralytics is imported: no analytics
 TRAINING = Path(__file__).resolve().parent
 sys.path.append(str(TRAINING / "experiments"))
 import detector_inputs as di  # noqa: E402  (same scoring as the detector-input experiment)
+from label_check import ball_count_of_clip, check_labels, label_check_lines  # noqa: E402
 
 COCO_SPORTS_BALL = 32
 
@@ -138,6 +139,12 @@ def main() -> int:
             print(f"no labeled frames in a clip matching {sub!r}", file=sys.stderr)
             return 2
         balls = sum(len(s["truth"]) for s in samples)
+        for label_file in sorted(di.LABELS.glob("*.json")):
+            data = json.loads(label_file.read_text(encoding="utf-8"))
+            if sub in data["clip"] and data["frames"]:
+                check = check_labels(data["frames"], ball_count_of_clip(data["clip"]))
+                print(f"{clip_name} ({data['clip']}):")
+                print("\n".join("  " + line for line in label_check_lines(check)), flush=True)
         for model_name, model in models.items():
             r = di.evaluate(model, samples, args.imgsz, args.device)
             confusion = r.pop("confusion")

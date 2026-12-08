@@ -45,17 +45,18 @@ def is_coco(names: dict[int, str]) -> bool:
     return names.get(COCO_SPORTS_BALL) == "sports ball"
 
 
-def color_summary(confusion: list[list[int]]) -> dict:
-    """Color naming apart from detection, over balls labeled red, green or blue.
+def color_summary(confusion: list[list[int]], classes: list[str] | None = None) -> dict:
+    """Color naming apart from detection, over balls labeled with a color (every class but unknown).
 
     `confusion` is detector_inputs.evaluate()'s: a row per labeled class, a column per
     predicted class, then missed. Balls labeled 'unknown' have no true color, so they count
-    toward detection only. found_acc: of the balls found, the share named right;
+    toward detection only. `classes` defaults to the labeler's list. found_acc: of the balls found, the share named right;
     right_recall: of all the balls, the share both found and named right.
     """
-    columns = [*di.COLOR_CLASSES, "missed"]
+    classes = classes if classes is not None else di.COLOR_CLASSES
+    columns = [*classes, "missed"]
     per_color = {}
-    for i, name in enumerate(di.COLOR_CLASSES):
+    for i, name in enumerate(classes):
         if name == "unknown":
             continue
         row = dict(zip(columns, confusion[i]))
@@ -86,11 +87,12 @@ def share(value: float | None) -> str:
     return "–" if value is None else f"{value:.3f}"
 
 
-def color_lines(summary: dict) -> list[str]:
+def color_lines(summary: dict, classes: list[str] | None = None) -> list[str]:
     """The per-color table printed under a color model's detection line."""
+    classes = classes if classes is not None else di.COLOR_CLASSES
     lines = [
         f"    color    labeled  found  named right  of found  of labeled | called: "
-        f"{'  '.join(di.COLOR_CLASSES)}"
+        f"{'  '.join(classes)}"
     ]
     for name, c in [*summary["per_color"].items(), ("all", summary)]:
         line = (
@@ -98,7 +100,7 @@ def color_lines(summary: dict) -> list[str]:
             f"{share(c['found_acc']):>8}  {share(c['right_recall']):>10}"
         )
         if "called" in c:
-            line += " | " + "  ".join(f"{c['called'][k]:{len(k)}}" for k in di.COLOR_CLASSES)
+            line += " | " + "  ".join(f"{c['called'][k]:{len(k)}}" for k in classes)
         lines.append(line)
     return lines
 

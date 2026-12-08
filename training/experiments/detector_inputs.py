@@ -49,7 +49,7 @@ os.environ["YOLO_OFFLINE"] = "1"  # before ultralytics is imported: no analytics
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.append(str(REPO / "training"))  # after site-packages: train.py etc. never shadow a dependency
-from build_dataset import check_split, split_of, unmatched_val  # noqa: E402
+from build_dataset import COLOR_CLASSES, check_split, split_of, unmatched_val  # noqa: E402
 from fixtures import test_clip_names  # noqa: E402  (same split rule as the dataset)
 
 FIXTURES = REPO / "fixtures-private"
@@ -59,7 +59,6 @@ CROP_PX = 720
 JITTER_PX = 80
 SHIFT_PX = 80
 ZOOM_CROPS_PX = (560, 960)  # scored besides CROP_PX: like zooming in / out
-COLOR_CLASSES = ["red", "green", "blue", "unknown"]
 VARIANTS = {
     "full-416": {"crop": False, "classes": "ball", "imgsz": 416},
     "crop-416": {"crop": True, "classes": "ball", "imgsz": 416},

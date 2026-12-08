@@ -45,7 +45,7 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
   - `labels.test.ts`: parse a new color, reject an unlisted name.
   - `boxEdit.test.ts`: `nextBallId` goes on past blue to the new colors.
   - `modelBallIds` with an unknown name still maps to `unknown`.
-- Docs: `training/README.md` class table and labeling keys, `docs/recording-fixtures.md` shot rows M/N (below), and SPEC M7 header + 7.0.
+- Docs: `training/README.md` class table and labeling keys, `docs/recording-fixtures.md` the shot row M1 (below), and SPEC M7 header + 7.0.
 - Done when: test/lint/build pass, and the user labels a plain 4/5-ball clip in `http://localhost:5173/labeler.html` with keys 5–7. Then run the code-reviewer on 7.0.
 
 ### 7.1 Ball-count setting (pure + UI)
@@ -75,7 +75,7 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
 ### 7.4 Fixtures and baseline (user records; I measure)
 
 - Shot list in `docs/recording-fixtures.md` and `fixtures-private/README.md` (next letter **M**):
-  M1 4-ball LED fountain, M2 5-ball LED cascade, N1 3-ball plain, N2 4-ball plain, N3 5-ball plain; 45–60 s, lights on; one of each to `fixtures-private/test/`.
+  one shot, M1, with the ball type and count in the file name: `20261207_M1_plain_4b_01.mp4` (plain) or `..._M1_lights-on_5b_01.mp4` (LED). Record 4- and 5-ball LED and 3-, 4- and 5-ball plain; 45–60 s each; one of each kind to `fixtures-private/test/`.
 - Mark peaks (3.7 tool) on the test clips.
 - Baseline with today's model: `npm run live:round -- <clip> --eval both --runs 3`; record peaks recall/error, detection recall per clip in SPEC.
 
@@ -83,12 +83,12 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
 
 - Classes: red, green, blue, unknown, purple, white, lightblue (from `ballClasses.json`).
 - **Plain balls: label by their hue class** (a plain red ball is `red`), with unlit LEDs staying `unknown`. Reason: distinct plain colors then also give identity and the class gate. Fallback if this hurts LED precision in eval: one extra `plain` class (motion-only identity). Record the choice in SPEC (§10 open question until measured).
-- Label M/N train clips in `labeler.html`; `build_dataset.py`, `train.py`, `export.py` → `ball-416/320` v-next; compare against current model on all test clips (no regression on A1/G3/K1/L2/J1).
+- Label the M1 train clips in `labeler.html`; `build_dataset.py`, `train.py`, `export.py` → `ball-416/320` v-next; compare against current model on all test clips (no regression on A1/G3/K1/L2/J1).
 - Model weights/datasets stay AGPL-compatible; DEPLOYMENT.md updated for new model files.
 
 ### 7.6 Acceptance for 4/5 balls
 
-- Extend SPEC §9: stable IDs ≥ 95% flight frames, peak error ≤ 1 ball diameter, ≥ 50 fps — on M1, M2 (LED) and N2/N3 (plain). `eval:tracks` one-ID metric is valid for LED (distinct colors); for plain with repeated hue classes report it as n/a.
+- Extend SPEC §9: stable IDs ≥ 95% flight frames, peak error ≤ 1 ball diameter, ≥ 50 fps — on the M1 LED 4b/5b and plain 4b/5b clips. `eval:tracks` one-ID metric is valid for LED (distinct colors); for plain with repeated hue classes report it as n/a.
 - Regression: 3-ball clips (L2, K1, J1, G3, A1) means across ≥ 3 live:round runs, not worse than before M7.
 - Final: one live camera check per ball count (laptop plugged in, non-Silent plan).
 
@@ -96,5 +96,5 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
 
 - `npm run test`, `npm run lint`, `npm run build` each step.
 - Synthetic: new 4/5-ball and plain tests in `src/track/*.test.ts`, `src/game/pipeline.test.ts`.
-- Fixtures: `npm run live:round -- fixtures-private/test/<clip>.mp4 --eval both --runs 3` (dev server running) on M/N clips and the five 3-ball peak-marked clips; compare means before/after.
+- Fixtures: `npm run live:round -- fixtures-private/test/<clip>.mp4 --eval both --runs 3` (dev server running) on the M1 clips and the five 3-ball peak-marked clips; compare means before/after.
 - `npm run eval:tracks` on saved logs for ID stability.

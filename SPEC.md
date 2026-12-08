@@ -429,7 +429,7 @@ Full plan, decisions and steps: `docs/multi-ball-plan.md`. In short: any N-ball 
 - **7.1 Ball-count setting.** 3/4/5 in settings, tracker soft cap, HUD count, metronome range. *Pending.*
 - **7.2 Synthetic N-ball, any pattern.** *Pending.*
 - **7.3 Data-driven classes and tracker identity for N balls.** *Pending.*
-- **7.4 Fixtures and baseline.** Shots M1–N3 (user records). *Pending.*
+- **7.4 Fixtures and baseline.** Shot M1 (user records), with the ball type and count in the clip name, e.g. `M1_plain_4b`. *Pending.*
 - **7.5 Detector retrain (branch).** Open question: plain balls labeled by color class vs. one `plain` class (default: by color; decide on eval). *Pending.*
 - **7.6 Acceptance for 4/5 balls.** *Pending.*
 

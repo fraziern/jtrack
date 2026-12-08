@@ -57,13 +57,13 @@ Start every clip with **~3 s standing still, then show each ball to the camera o
 
 Ball colors: red, green, blue, purple, white, light blue. Each ball in a pattern has its own color. Lights on, 45–60 s each; put one clip of each shot in `fixtures-private/test/`.
 
-| #   | What to juggle                       | Used for                          |
-| --- | ------------------------------------ | --------------------------------- |
-| M1  | **4 plain (unlit) balls** (recorded) | Plain-ball detection and tracking |
-| M2  | **5 plain balls**                    | As M1                             |
-| M3  | **3 plain balls**                    | As M1                             |
-| M4  | **4 LED balls**, lights on           | 4-ball tracking, peaks            |
-| M5  | **5 LED balls**, lights on           | 5-ball tracking, peaks            |
+| #   | What to juggle                                                                                                      | Used for                          |
+| --- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| M1  | **4 plain (unlit) balls** (recorded: `_01` and `_03` fountains for training, `_02` the siteswap 552 as a test clip) | Plain-ball detection and tracking |
+| M2  | **5 plain balls**                                                                                                   | As M1                             |
+| M3  | **3 plain balls**                                                                                                   | As M1                             |
+| M4  | **4 LED balls**, lights on                                                                                          | 4-ball tracking, peaks            |
+| M5  | **5 LED balls**, lights on                                                                                          | 5-ball tracking, peaks            |
 
 Any pattern is fine (fountain, cascade, ...). Each shot is one clip to start with; add a second clip of a shot as `_02`. The ball type and count go in the name (section 5). Put one of these clips in `fixtures-private/test/`, the others in `train/`.
 

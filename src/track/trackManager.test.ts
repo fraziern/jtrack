@@ -230,6 +230,61 @@ describe('TrackManager: lifecycle', () => {
   });
 });
 
+describe('TrackManager: a slow ball at the top of a throw (SPEC 7.3)', () => {
+  /** Detections of a ball thrown straight up at t = 0 under the default 2400 px/s² gravity. */
+  const rising = (t: number): Detection => det(300, 800 - 1200 * t + 1200 * t * t);
+
+  it('stays in flight through a missed round near its apex (speed under heldSpeedPxPerS)', () => {
+    const m = new TrackManager();
+    let t = 0;
+    for (; t < 0.47; t += 1 / 60) {
+      m.advance(t);
+      m.ingest(t, [rising(t)]);
+    }
+    // apex at 0.5 s: the ball is now nearly still, but it was rising fast a moment ago
+    expect(m.tracks.map((x) => x.status)).toEqual(['active']);
+    t += 1 / 60;
+    m.advance(t);
+    m.ingest(t, []);
+    expect(m.tracks.map((x) => x.status)).toEqual(['active']);
+  });
+
+  it('a ball that came to rest after falling into a hand goes dormant on a missed round', () => {
+    const m = new TrackManager();
+    let t = 0;
+    for (let i = 0; i < 10; i++, t += 1 / 60) {
+      m.advance(t);
+      m.ingest(t, [det(300, 400 + 1200 * t)]); // falling fast
+    }
+    const landedY = 400 + 1200 * t;
+    for (let i = 0; i < 12; i++, t += 1 / 60) {
+      m.advance(t);
+      m.ingest(t, [det(300, landedY)]); // caught: at rest
+    }
+    m.advance(t);
+    m.ingest(t, []);
+    expect(m.tracks.map((x) => x.status)).toEqual(['dormant']);
+  });
+
+  it('a ball at rest in a hand is held, a ball at its apex is not, at the same gravity', () => {
+    const rest = new TrackManager();
+    for (let i = 0; i < 20; i++) {
+      rest.advance(i / 60);
+      rest.ingest(i / 60, [det(300, 500)]);
+    }
+    rest.advance(20 / 60);
+    rest.ingest(20 / 60, []);
+    expect(rest.tracks[0]?.status).toBe('dormant');
+    const apex = new TrackManager();
+    let t = 0;
+    for (; t < 0.56; t += 1 / 60) {
+      apex.advance(t);
+      apex.ingest(t, [rising(t)]); // through the apex at 0.5 s
+    }
+    expect(apex.tracks[0]?.status).toBe('active');
+  });
+});
+
 describe('TrackManager: expected ball count (SPEC 7.1)', () => {
   /** Two confirmed balls, then one round with a lone weak box far from both. */
   function weakBoxAfterTwoBalls(opts: ConstructorParameters<typeof TrackManager>[0]): number {

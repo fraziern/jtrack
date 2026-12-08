@@ -150,7 +150,11 @@ export interface TrackManagerOptions {
   firstId?: number;
   /** Farthest a lost track may re-attach to a detection from where it was last seen. Default 6 × dormantGatePx. */
   maxReachPx?: number;
-  /** A track whose detections stay within this radius for `holdWindowSec` is held. Default 5 px. */
+  /**
+   * A track whose detections stay within this radius for `holdWindowSec` is held. Default 5 px.
+   * A track that was just rising fast is not (a ball at the top of a straight-up throw is nearly
+   * still too; SPEC 7.3).
+   */
   holdRadiusPx?: number;
   /** A matched detection farther than this from the prediction means the motion model broke (a throw, a catch): the filter restarts on it. Default 12 px. */
   resetRadiusPx?: number;
@@ -312,6 +316,8 @@ interface InternalTrack {
   recent: TrailPoint[];
   /** At rest: the free-flight model is switched off. */
   held: boolean;
+  /** The last time the filter had the ball rising fast (see `risingRecently`). */
+  lastRisingSec: number;
   /** Matched rounds since the filter last restarted: its velocity is unknown at first, so the
    * prediction is poor and a large miss then does not mean the model broke. */
   sinceRestart: number;
@@ -517,6 +523,7 @@ export class TrackManager {
           t.history = [{ tSec, snap: t.kf.snapshot(), meas: [] }];
           t.sinceRestart = 0;
         }
+        if (v.vyPxPerS < -2 * this.heldSpeedPxPerS) t.lastRisingSec = tSec;
         if (!t.held && v.yPx > this.maxYPx && v.vyPxPerS > 0) {
           t.flight = [];
           t.status = 'dead';
@@ -815,6 +822,16 @@ export class TrackManager {
     });
   }
 
+  /**
+   * The filter had the ball rising fast (twice `heldSpeedPxPerS`) within the time gravity takes to
+   * slow it to a stop and bring it back to `heldSpeedPxPerS` below the apex: the ball is at the top
+   * of a throw, not at rest.
+   */
+  private risingRecently(t: InternalTrack): boolean {
+    const windowSec = (4.5 * this.heldSpeedPxPerS) / Math.max(this.gPxPerS2, 1);
+    return this.nowSec - t.lastRisingSec <= windowSec;
+  }
+
   /** Changes the ball count in play (`expectedBalls`); undefined removes the cap. */
   setExpectedBalls(balls: number | undefined): void {
     if (balls !== undefined && !(Number.isInteger(balls) && balls >= 1))
@@ -1073,7 +1090,9 @@ export class TrackManager {
     const cy = t.recent.reduce((s, p) => s + p.yPx, 0) / n;
     t.held =
       spanSec >= this.holdWindowSec &&
-      t.recent.every((p) => Math.hypot(p.xPx - cx, p.yPx - cy) <= this.holdRadiusPx);
+      t.recent.every((p) => Math.hypot(p.xPx - cx, p.yPx - cy) <= this.holdRadiusPx) &&
+      // Not at the top of a throw: a ball there is nearly still too, but was just rising (SPEC 7.3).
+      !this.risingRecently(t);
     if (t.held) t.flight = []; // at rest: the free-flight model does not apply
   }
 
@@ -1110,7 +1129,11 @@ export class TrackManager {
     if (t.status !== 'active') return;
     const s = t.kf.state;
     const slow = Math.hypot(s.vxPxPerS, s.vyPxPerS) < this.heldSpeedPxPerS;
-    if (t.held || (slow && t.missedRounds >= 1)) {
+    // A ball thrown straight up is slow around its apex too, and still in flight there: it was
+    // rising fast a moment ago. A ball just thrown from a hand also looks slow (the filter has not
+    // caught up) but was falling into the hand, and going dormant lets it be found again (SPEC 7.3).
+    const turning = slow && this.risingRecently(t);
+    if (t.held || (slow && !turning && t.missedRounds >= 1)) {
       t.flight = [];
       t.status = 'dormant';
     } else if (t.missedRounds >= this.maxMissedRounds) {
@@ -1230,6 +1253,7 @@ export class TrackManager {
       history: [],
       color: learner,
       held: false,
+      lastRisingSec: Number.NEGATIVE_INFINITY,
       sinceRestart: 0,
       lastMeasSec: detTSec,
       lastMeasXPx: xPx,

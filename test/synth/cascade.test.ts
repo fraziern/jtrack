@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateCascade, observe, seededRandom } from './cascade';
+import { generateCascade, generatePattern, observe, seededRandom } from './cascade';
 
 describe('generateCascade: peaks', () => {
   it('every analytic peak matches the apex of the sampled trajectory', () => {
@@ -92,7 +92,10 @@ describe('generateCascade: motion', () => {
   });
 
   it('rejects options that are not a cascade', () => {
-    expect(() => generateCascade({ balls: 4 })).toThrow(RangeError);
+    expect(() => generateCascade({ balls: 4, pattern: 'cascade' })).toThrow(RangeError);
+    expect(() => generateCascade({ balls: 3, pattern: 'fountain' })).toThrow(RangeError);
+    expect(() => generateCascade({ balls: 3, pattern: 'sync' })).toThrow(RangeError);
+    expect(() => generateCascade({ colors: ['red', 'green', 'pink'] })).toThrow(/pink/);
     expect(() => generateCascade({ balls: 1 })).toThrow(RangeError);
     expect(() => generateCascade({ colors: ['red'] })).toThrow(RangeError);
     expect(() => generateCascade({ fps: 0 })).toThrow(RangeError);
@@ -100,6 +103,101 @@ describe('generateCascade: motion', () => {
     expect(() => generateCascade({ handSeparationPx: -1 })).toThrow(RangeError);
     expect(() => generateCascade({ balls: 7 })).toThrow(/leave the frame/);
     expect(() => generateCascade({ balls: 5 })).not.toThrow(); // apex at y ≈ 2
+  });
+});
+
+describe('generatePattern: fountain and sync (SPEC 7.2)', () => {
+  const left = 640 - 150;
+  const right = 640 + 150;
+
+  it('a 4-ball fountain: each ball lands in the hand it left, apexes over the hands in turn', () => {
+    const c = generatePattern({ balls: 4, durationSec: 12 });
+    expect(c.options.pattern).toBe('fountain');
+    expect(c.flightSec).toBeCloseTo(3.6 * 0.28, 9);
+    for (const id of [0, 1, 2, 3]) {
+      const landing = c.stateAt(id, id * 0.28 + c.flightSec);
+      expect(landing.inFlight).toBe(false);
+      expect(landing.xPx).toBeCloseTo(id % 2 === 0 ? left : right, 9);
+    }
+    // peaks: one a beat, alternating hands, balls in turn, over the hand that threw
+    expect(c.peaks.slice(0, 8).map((p) => p.ballId)).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
+    c.peaks.forEach((p, i) => {
+      expect(p.xPx).toBeCloseTo(i % 2 === 0 ? left : right, 9);
+    });
+    for (let i = 1; i < c.peaks.length; i++) {
+      expect((c.peaks[i]?.tSec ?? 0) - (c.peaks[i - 1]?.tSec ?? 0)).toBeCloseTo(0.28, 9);
+    }
+  });
+
+  it('a fountain ball goes straight up and down', () => {
+    const c = generatePattern({ balls: 4, durationSec: 6, fps: 120 });
+    for (const f of c.frames) {
+      for (const b of f.balls) expect(b.xPx).toBeCloseTo(b.id % 2 === 0 ? left : right, 9);
+    }
+  });
+
+  it('a 4-ball sync pattern throws both hands together every two beats', () => {
+    const c = generatePattern({ balls: 4, pattern: 'sync', durationSec: 12 });
+    expect(c.flightSec).toBeCloseTo(3.6 * 0.28, 9);
+    // pairs: (0, 1) at flight/2, (2, 3) two beats later, then (0, 1) again after 4 beats
+    const first = c.peaks[0]?.tSec ?? 0;
+    expect(first).toBeCloseTo(c.flightSec / 2, 9);
+    expect(c.peaks.slice(0, 2).map((p) => [p.ballId, p.tSec, p.xPx])).toEqual([
+      [0, first, left],
+      [1, first, right],
+    ]);
+    expect(c.peaks.slice(2, 4).map((p) => [p.ballId, p.xPx])).toEqual([
+      [2, left],
+      [3, right],
+    ]);
+    expect(c.peaks[2]?.tSec).toBeCloseTo(first + 2 * 0.28, 9);
+    expect(c.peaks[4]?.tSec).toBeCloseTo(first + 4 * 0.28, 9);
+    expect(c.peaks[4]?.ballId).toBe(0);
+  });
+
+  it('every analytic peak is the sampled apex, for fountain and sync', () => {
+    for (const pattern of ['fountain', 'sync'] as const) {
+      const c = generatePattern({ balls: 4, pattern, fps: 1000, durationSec: 6 });
+      expect(c.peaks.length).toBeGreaterThan(10);
+      for (const peak of c.peaks) {
+        const near = c.frames.filter((f) => Math.abs(f.tSec - peak.tSec) < 0.05);
+        const top = near.reduce((a, b) =>
+          (a.balls[peak.ballId]?.yPx ?? 0) <= (b.balls[peak.ballId]?.yPx ?? 0) ? a : b,
+        );
+        expect(Math.abs(top.tSec - peak.tSec)).toBeLessThanOrEqual(0.001);
+        expect(top.balls[peak.ballId]?.yPx).toBeCloseTo(peak.yPx, 1);
+        expect(top.balls[peak.ballId]?.xPx).toBeCloseTo(peak.xPx, 0);
+      }
+    }
+  });
+
+  it('4 and 5 balls get distinct colors, as the labeler classes', () => {
+    const four = generatePattern({ balls: 4, durationSec: 1 });
+    const five = generatePattern({ balls: 5, durationSec: 1 });
+    expect(four.frames[0]?.balls.map((b) => b.color)).toEqual(['red', 'green', 'blue', 'purple']);
+    expect(five.frames[0]?.balls.map((b) => b.color)).toEqual([
+      'red',
+      'green',
+      'blue',
+      'purple',
+      'lightblue',
+    ]);
+    const detections = observe(five.frames)[0] ?? [];
+    expect(detections.map((d) => d.classId)).toEqual([0, 1, 2, 4, 6]); // ballClasses.json order
+  });
+
+  it('plain balls are all class unknown', () => {
+    const c = generatePattern({ balls: 4, durationSec: 1 });
+    const dets = observe(c.frames, { plainBalls: true })[0] ?? [];
+    expect(dets).toHaveLength(4);
+    expect(dets.every((d) => d.classId === 3)).toBe(true);
+  });
+
+  it('rejects counts that do not fit the pattern', () => {
+    expect(() => generatePattern({ balls: 3, pattern: 'fountain' })).toThrow(RangeError);
+    expect(() => generatePattern({ balls: 5, pattern: 'sync' })).toThrow(RangeError);
+    expect(() => generatePattern({ balls: 0, pattern: 'sync' })).toThrow(RangeError);
+    expect(() => generatePattern({ balls: 6 })).toThrow(/leave the frame/);
   });
 });
 

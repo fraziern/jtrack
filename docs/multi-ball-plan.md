@@ -57,7 +57,7 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
 - Metronome: `maxBpm` 300 → 420 and the halving threshold in `bpmFromApexes` scales with ball count (5-ball ≈ 6–7 throws/s). Fix the comment.
 - Done when: unit tests pass; setting persists; HUD shows count.
 
-### 7.2 Synthetic N-ball, any pattern (`test/synth/`)
+### 7.2 Synthetic N-ball, any pattern (`test/synth/`) — built; see SPEC 7.2
 
 - `cascade.ts` → generalize: `balls` 3–5 any parity, `crossing: boolean` per throw (cascade = cross, fountain = same-hand; sync option throws both hands together), apex x offset by side so peaks fall left/right of center (fixes "all synthetic peaks go right").
 - Keep the apex in frame for 5 balls by deriving throw height from `beatSec`/frame (or lower `gPxPerS2` default for tests).
@@ -67,6 +67,7 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
 
 ### 7.3 Data-driven color classes + tracker identity for N balls
 
+- **First (found in 7.2):** a straight-up throw is slow around its apex, and two missed detections there make `TrackManager` treat the track as held (dormant), so fountain and sync apexes are lost with dropped detections (25% at 10% drops). Make the held test gravity-aware (a ball that is slow because it is at an apex is not held: use how long it has been slow against the learned gravity, or that it sits at hand height), then flip the two `it.fails` tests in `src/track/multiBall.test.ts` to plain `it`. Re-run `live:round` on the five 3-ball clips (at least 3 runs each) to check nothing regresses.
 - Make the class list come from the model's `public/models/*.json` `names` instead of `ballColorNames`; `identityClasses` = all names except `unknown`. Same for `isBallClass`, `idStability` label map, `detectionEval` color map, (the labeler and `build_dataset.py` already use `src/labeler/ballClasses.json` from 7.0).
 - `park`/`claimId`: allow several parked IDs per class (needed for `unknown`/plain and any repeats); for `unknown`, reclaim by nearest position/time.
 - Motion-only identity hardening for plain balls: check association when same-class balls cross at the apex (5-ball cascade is dense). Measure with synthetic + replay before tuning.

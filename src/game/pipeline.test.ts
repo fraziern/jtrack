@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { generateCascade, observe } from '../../test/synth/cascade';
-import { PeakDetector, type Peak } from '../track/peakDetector';
-import { TrackManager } from '../track/trackManager';
+import {
+  generateCascade,
+  generatePattern,
+  observe,
+  type PatternKind,
+} from '../../test/synth/cascade';
+import { PeakDetector, peakOptionsForFrame, type Peak } from '../track/peakDetector';
+import { TrackManager, trackerOptionsForFrame } from '../track/trackManager';
 import { FeedbackLog } from './feedback';
 import { evaluatePeak } from './hits';
 import { addResult, emptyStats, summarize, type SessionStats } from './stats';
@@ -115,4 +120,54 @@ describe('scoring pipeline on a synthetic cascade', () => {
     ).toBe(true);
     expect(log.active(last.peak.detectedSec + 5)).toHaveLength(0);
   });
+});
+
+/**
+ * The same path for 4 balls (SPEC 7.2): a fountain and a sync pattern put their apexes over the
+ * two hands, one target each side of the center line, so both sides are scored.
+ */
+describe('scoring pipeline on 4 balls, targets on both sides', () => {
+  function runPattern(pattern: PatternKind, balls: number) {
+    const pat = generatePattern({ balls, pattern, durationSec: 20, fps });
+    const exact = pat.peaks.filter((p) => p.tSec > 2 && p.tSec < 19);
+    const left = exact.find((p) => p.xPx < pat.options.centerXPx);
+    const right = exact.find((p) => p.xPx > pat.options.centerXPx);
+    if (left === undefined || right === undefined) throw new Error('no apex on a side');
+    const targets: TargetPair = {
+      left: { xPx: left.xPx, yPx: left.yPx, radiusPx: 25 },
+      right: { xPx: right.xPx, yPx: right.yPx, radiusPx: 25 },
+    };
+    const dets = observe(pat.frames, { noiseSigmaPx: 2, seed: 1 });
+    const mgr = new TrackManager(trackerOptionsForFrame(720));
+    const detector = new PeakDetector(peakOptionsForFrame(720));
+    let stats: SessionStats = emptyStats();
+    const lagsSec: number[] = [];
+    pat.frames.forEach((frame, i) => {
+      mgr.advance(frame.tSec);
+      mgr.ingest(frame.tSec, dets[i] ?? []);
+      for (const peak of detector.update(frame.tSec, mgr.tracks, mgr.gravityPxPerS2)) {
+        const r = evaluatePeak(peak, targets);
+        if (r === null || !(peak.tSec > 2 && peak.tSec < 19)) continue;
+        stats = addResult(stats, r);
+        lagsSec.push(peak.detectedSec - peak.tSec);
+      }
+    });
+    return { exact, summary: summarize(stats), lagsSec };
+  }
+
+  it.each([
+    ['fountain', 'fountain'],
+    ['sync', 'sync'],
+  ] as const)(
+    'a 4-ball %s scores every throw once, mostly hits, on both sides',
+    (_name, pattern) => {
+      const { exact, summary, lagsSec } = runPattern(pattern, 4);
+      expect(summary.scored).toBe(exact.length);
+      expect(summary.hits / summary.scored).toBeGreaterThan(0.95);
+      expect(summary.left.scored).toBeGreaterThan(0.4 * exact.length);
+      expect(summary.right.scored).toBeGreaterThan(0.4 * exact.length);
+      expect(summary.left.scored + summary.right.scored).toBe(summary.scored);
+      for (const lag of lagsSec) expect(lag).toBeLessThan(0.1);
+    },
+  );
 });

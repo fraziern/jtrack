@@ -57,11 +57,15 @@ Start every clip with **~3 s standing still, then show each ball to the camera o
 
 Ball colors: red, green, blue, purple, white, light blue. Each ball in a pattern has its own color. Lights on, 45–60 s each; put one clip of each shot in `fixtures-private/test/`.
 
-| #   | What to juggle                                                                | Used for                           |
-| --- | ----------------------------------------------------------------------------- | ---------------------------------- |
-| M1  | **3, 4 or 5 balls**, any pattern (fountain, cascade, ...), LED or plain balls | Multi-ball and plain-ball tracking |
+| #   | What to juggle                       | Used for                          |
+| --- | ------------------------------------ | --------------------------------- |
+| M1  | **4 plain (unlit) balls** (recorded) | Plain-ball detection and tracking |
+| M2  | **5 plain balls**                    | As M1                             |
+| M3  | **3 plain balls**                    | As M1                             |
+| M4  | **4 LED balls**, lights on           | 4-ball tracking, peaks            |
+| M5  | **5 LED balls**, lights on           | 5-ball tracking, peaks            |
 
-M1 clips carry the ball type and count in the name (section 5): `plain` or `lights-on` in the lighting slot, then `3b`, `4b` or `5b`. Record at least: 4 and 5 LED balls (`lights-on`), and 3, 4 and 5 plain balls (`plain`).
+Any pattern is fine (fountain, cascade, ...). Each shot is one clip to start with; add a second clip of a shot as `_02`. The ball type and count go in the name (section 5). Put one of these clips in `fixtures-private/test/`, the others in `train/`.
 
 In the labeler, label a plain ball with its own color (keys 5–7 for purple, white, light blue) and an unlit LED ball `unknown`.
 
@@ -69,7 +73,7 @@ For the peak ground truth (step 3.7), every clip just needs ≥ 50 clean throws.
 
 ## 5. Files
 
-- **Name:** `YYYYMMDD_<shot>_<lighting>_<n>.mp4`, e.g. `20261201_A1_lights-on_01.mp4`. Lighting is `lights-on` or `lights-dim` (so H1 is `..._H1_lights-on_01.mp4` and `..._H1_lights-dim_01.mp4`). M1 clips also give the ball count, and `plain` replaces the lighting for unlit plain balls: `20261207_M1_plain_4b_01.mp4` (4 plain balls), `..._M1_lights-on_5b_01.mp4` (5 LED balls).
+- **Name:** `YYYYMMDD_<shot>_<lighting>_<n>.mp4`, e.g. `20261201_A1_lights-on_01.mp4`. Lighting is `lights-on` or `lights-dim` (so H1 is `..._H1_lights-on_01.mp4` and `..._H1_lights-dim_01.mp4`). M-shot clips (more balls) also give the ball count, and `plain` replaces the lighting for unlit plain balls: `20261207_M1_plain_4b_01.mp4` (4 plain balls), `..._M5_lights-on_5b_01.mp4` (5 LED balls).
 - **Location:** `fixtures-private/` in the repo root (create it if needed; it's gitignored). Put each clip in a folder by what it is for: `fixtures-private/train/` (may be labeled and trained on) or `fixtures-private/test/` (test only: `build_dataset.py` leaves these out of training and validation, and the labeler marks them `[test]`). The name stays unique across both folders; labels, peaks and runs are named by the clip name and stay flat. Decide before labeling, because moving a clip afterward changes nothing already trained. A clip left loose in `fixtures-private/` counts as train. `?clip=/fixtures-private/<file>.mp4` still works with just the file name.
 - Don't trim or re-encode in an editor unless it can **keep H.264 and the original frame rate**. Re-encoding can change frame timing.
 

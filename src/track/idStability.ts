@@ -308,7 +308,11 @@ export interface LabelFile {
   }[];
 }
 
-/** The model's color class ids (`ballColorNames`): the labels are given in the same terms. */
+/**
+ * The model's color class ids (`ballColorNames`): the labels are given in the same terms.
+ * Other labeled balls (unknown, and since SPEC 7.0 purple, white, lightblue) map to 3 below;
+ * SPEC 7.3 extends this with the model's classes.
+ */
 const labelClassIds: Record<string, number> = { red: 0, green: 1, blue: 2 };
 
 /**

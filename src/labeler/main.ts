@@ -42,6 +42,7 @@ import {
 } from './labels';
 import { frameIndexAt, frameTimesFromMoov, seekTimeFor } from './mp4Index';
 import { fitView, pan, toVideo, zoomAt } from './viewTransform';
+import { ballColor } from './ballColors';
 import { formatTimeSec } from '../ui/format';
 import { computeLetterbox } from '../detect/letterbox';
 import { WorkerDetector } from '../detect/workerDetector';
@@ -80,21 +81,6 @@ el.ballKeysHelp.textContent = `ball: ${keyedBalls.join(', ')} (selected or next 
 
 const ctx = el.canvas.getContext('2d');
 if (ctx === null) throw new Error('Canvas 2D context unavailable');
-
-/** Box and text color per ball id; keep them apart on screen (blue/lightblue, white/unknown). */
-const ballColors: Readonly<Record<BallId, string>> = {
-  red: '#ff4d4d',
-  green: '#4dff6a',
-  blue: '#4da3ff',
-  unknown: '#9aa0a6',
-  purple: '#c07dff',
-  white: '#ffffff',
-  lightblue: '#5ef2ff',
-};
-
-function ballColor(ball: BallId): string {
-  return ballColors[ball] ?? '#ffffff';
-}
 
 /**
  * The <video> sits under the canvas (which paints over it), full size and visible to the

@@ -19,7 +19,11 @@ export interface DetectorModel {
   dir?: string;
 }
 
-/** Class order of the fine-tuned ball models (training/train.py writes it to ball-<S>.json). */
+/**
+ * Class order of the fine-tuned ball models (training/train.py writes it to ball-<S>.json).
+ * SPEC 7.3: make this follow the model's names (src/labeler/ballClasses.json adds purple,
+ * white, lightblue) before a model with more classes ships; until then ids 4+ aren't balls.
+ */
 export const ballColorNames = ['red', 'green', 'blue', 'unknown'] as const;
 
 /**

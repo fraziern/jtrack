@@ -3,7 +3,7 @@
     python -m pytest training
 """
 
-from build_dataset import check_split, split_of, unmatched_val
+from build_dataset import BALL_COLORS_BGR, COLOR_CLASSES, check_split, split_of, unmatched_val
 
 CLIPS = [
     "20261130_A1_lights-on_01.mp4",
@@ -85,3 +85,13 @@ def test_fixtures_folders(tmp_path) -> None:
     assert [p.name for p in clip_files(tmp_path)] == ["a_G1.mp4", "b_G2.mp4", "c_G3.mp4"]
     assert test_clip_names(tmp_path) == ["b_G2.mp4"]
     assert [p.parent.name for p in find_clip("_G2", tmp_path)] == ["test"]
+
+
+def test_color_classes_keep_the_original_four_first() -> None:
+    # Existing labels and the four-class models mean these ids (src/labeler/ballClasses.json).
+    assert COLOR_CLASSES[:4] == ["red", "green", "blue", "unknown"]
+    assert len(set(COLOR_CLASSES)) == len(COLOR_CLASSES)
+
+
+def test_every_color_class_has_a_preview_color() -> None:
+    assert set(COLOR_CLASSES) == set(BALL_COLORS_BGR)

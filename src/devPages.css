@@ -1,0 +1,35 @@
+/*
+ * Base layout of the dev-only pages (labeler.html, peaks.html, benchmark.html): a full-height
+ * column with a toolbar on top and a body that takes the rest, so a side panel can scroll. The
+ * main app's style.css (M6) dropped these rules; the app itself does not load this file.
+ */
+:root {
+  --toolbar-height: 52px;
+}
+
+body {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1 {
+  font-size: 1rem;
+  margin: 0 8px 0 0;
+}
+
+.toolbar {
+  min-height: var(--toolbar-height);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #1b1b1b;
+  border-bottom: 1px solid #333;
+}
+
+.toolbar #seek-slider {
+  flex: 1;
+  min-width: 160px;
+}

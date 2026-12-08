@@ -9,6 +9,7 @@ const frame = (tSec: number, ...balls: string[]) => ({
 describe('ballCountOfClip', () => {
   it('reads the count from the name, else the fallback', () => {
     expect(ballCountOfClip('20261207_M1_plain_4b_01.mp4')).toBe(4);
+    expect(ballCountOfClip('20261207_M1_plain_4b_552_02.mp4')).toBe(4); // a pattern tag after it
     expect(ballCountOfClip('20261208_M2_lights-on_5b_02.mp4')).toBe(5);
     expect(ballCountOfClip('20261130_A1_lights-on_01.mp4')).toBe(3);
     expect(ballCountOfClip('20261130_A1_lights-on_01.mp4', 4)).toBe(4);

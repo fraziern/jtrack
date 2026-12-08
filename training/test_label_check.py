@@ -12,6 +12,7 @@ def frame(t: float, *balls: str) -> dict:
 
 def test_ball_count_of_clip() -> None:
     assert ball_count_of_clip("20261207_M1_plain_4b_01.mp4") == 4
+    assert ball_count_of_clip("20261207_M1_plain_4b_552_02.mp4") == 4  # a pattern tag after it
     assert ball_count_of_clip("20261130_A1_lights-on_01.mp4") == 3
     assert ball_count_of_clip("20261130_A1_lights-on_01.mp4", 4) == 4
     assert ball_count_of_clip("x_0b_y.mp4") == 3

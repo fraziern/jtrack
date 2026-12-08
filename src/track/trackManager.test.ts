@@ -230,6 +230,65 @@ describe('TrackManager: lifecycle', () => {
   });
 });
 
+describe('TrackManager: expected ball count (SPEC 7.1)', () => {
+  /** Two confirmed balls, then one round with a lone weak box far from both. */
+  function weakBoxAfterTwoBalls(opts: ConstructorParameters<typeof TrackManager>[0]): number {
+    const m = new TrackManager(opts);
+    for (let i = 0; i < 4; i++) {
+      m.advance(i / 60);
+      m.ingest(i / 60, [det(100, 100), det(300, 100)]);
+    }
+    expect(m.tracks.filter((t) => t.status === 'active')).toHaveLength(2);
+    m.advance(4 / 60);
+    m.ingest(4 / 60, [det(100, 100), det(300, 100), { ...det(500, 100), score: 0.6 }]);
+    return m.tracks.length;
+  }
+
+  it('a box that would start a third track needs a higher score once two balls are known', () => {
+    const boost = { fullBirthBoost: 0.15 };
+    expect(weakBoxAfterTwoBalls({})).toBe(3); // no cap: 0.6 clears the default 0.5
+    expect(weakBoxAfterTwoBalls({ expectedBalls: 2, ...boost })).toBe(2); // needs 0.65
+    expect(weakBoxAfterTwoBalls({ expectedBalls: 2, fullBirthBoost: 0.05 })).toBe(3);
+    expect(weakBoxAfterTwoBalls({ expectedBalls: 3, ...boost })).toBe(3); // room for a third ball
+  });
+
+  it('changes nothing unless a boost is set (off by default, measured on J1)', () => {
+    expect(weakBoxAfterTwoBalls({ expectedBalls: 2 })).toBe(3);
+  });
+
+  it('a strong box still starts a track when the count is reached', () => {
+    const m = new TrackManager({ expectedBalls: 2, fullBirthBoost: 0.15 });
+    for (let i = 0; i < 4; i++) {
+      m.advance(i / 60);
+      m.ingest(i / 60, [det(100, 100), det(300, 100)]);
+    }
+    m.advance(4 / 60);
+    m.ingest(4 / 60, [det(100, 100), det(300, 100), det(500, 100)]); // score 0.9
+    expect(m.tracks).toHaveLength(3);
+  });
+
+  it('can be changed while running, and removed', () => {
+    const m = new TrackManager({ expectedBalls: 2, fullBirthBoost: 0.15 });
+    for (let i = 0; i < 4; i++) {
+      m.advance(i / 60);
+      m.ingest(i / 60, [det(100, 100), det(300, 100)]);
+    }
+    m.setExpectedBalls(undefined);
+    m.advance(4 / 60);
+    m.ingest(4 / 60, [det(100, 100), det(300, 100), { ...det(500, 100), score: 0.6 }]);
+    expect(m.tracks).toHaveLength(3);
+  });
+
+  it('rejects a count that is not a positive integer', () => {
+    expect(() => new TrackManager({ expectedBalls: 0 })).toThrow(RangeError);
+    expect(() => new TrackManager({ expectedBalls: 2.5 })).toThrow(RangeError);
+    expect(() => new TrackManager({ fullBirthBoost: -0.1 })).toThrow(RangeError);
+    expect(() => {
+      new TrackManager().setExpectedBalls(-1);
+    }).toThrow(RangeError);
+  });
+});
+
 describe('TrackManager: coasting', () => {
   it('drops a moving track when no detection round arrives for too long', () => {
     const m = new TrackManager({ maxCoastSec: 0.5 });

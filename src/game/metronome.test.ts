@@ -9,6 +9,7 @@ import {
   metronomeMetrics,
   minBpm,
   rollingTempo,
+  throwRateCeilingBpm,
 } from './metronome';
 
 const evenThrows = (bpm: number, n: number, startSec = 0): number[] =>
@@ -74,6 +75,15 @@ describe('bpmFromApexes', () => {
   });
   it('halves a rate over the maximum', () => {
     expect(bpmFromApexes(evenThrows(400, 8))).toBe(200);
+  });
+  it('gives more balls more room before it halves', () => {
+    expect(throwRateCeilingBpm()).toBe(300);
+    expect(throwRateCeilingBpm(4)).toBe(360);
+    expect(throwRateCeilingBpm(5)).toBe(420);
+    expect(bpmFromApexes(evenThrows(330, 8), 3)).toBe(165);
+    expect(bpmFromApexes(evenThrows(330, 8), 4)).toBe(330);
+    expect(bpmFromApexes(evenThrows(400, 8), 5)).toBe(400);
+    expect(bpmFromApexes(evenThrows(500, 8), 5)).toBe(250);
   });
 });
 

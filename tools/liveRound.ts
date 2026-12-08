@@ -6,7 +6,7 @@
  *   npm run live:round -- <clip.mp4> [more clips] [--runs 3] [--practice 15] [--score]
  *                         [--round [--sec 30]] [--settings file.json] [--url http://localhost:5173]
  *                         [--warmup 6] [--eval peaks|detections|both] [--rate 0.25] [--trial]
- *                         [--color-search]
+ *                         [--color-search] [--opts '{"fullBirthBoost":0.15}']
  *
  * Default (a full-clip log, e.g. to measure peak and ball recall on a labeled clip): the clip plays
  * in Practice mode for `--practice` seconds (default 15), the script clicks Suggest targets (it
@@ -22,6 +22,7 @@
  *   `npm run eval:detections` (needs labels) on each log afterwards; `--score` is `--eval peaks`.
  * - `--trial` runs the models last trained (fixtures-private/models/, the app's `?trialmodels`)
  *   instead of the published ones; the log's meta says which ran, and the eval prints it.
+ * - `--opts <json>` sets the app's dev tracker options (`?opts=`), to compare a setting on a clip.
  * - `--color-search` seeds the Color search setting on (it is off by default, SPEC 3.9).
  * - `--rate 0.25` plays the full pass slower (not the practice), so the detector, which skips
  *   frames when the clip runs at full speed, sees nearly every frame: use it for detection recall.
@@ -151,7 +152,7 @@ async function openAndPlay(
   clip: string,
   playbackRate = 1,
 ): Promise<{ duration: number; loop: boolean } | null> {
-  const url = `${baseUrl}/?clip=${encodeURIComponent(`/fixtures-private/${clip}`)}&autolog${opt.has('trial') ? '&trialmodels' : ''}`;
+  const url = `${baseUrl}/?clip=${encodeURIComponent(`/fixtures-private/${clip}`)}&autolog${opt.has('trial') ? '&trialmodels' : ''}${opt.has('opts') ? `&opts=${encodeURIComponent(opt.get('opts') ?? '')}` : ''}`;
   await send('Page.navigate', { url });
   await sleep(warmupSec * 1000);
   const state = (await evaluate(`(() => { const v = window.__juggleVideo();

@@ -3,6 +3,7 @@
  * reads and writes the text. Everything is in unmirrored video pixels or fractions of the box, as
  * elsewhere; the box also records the frame it was drawn on, so another frame size scales it.
  */
+import { defaultBallCount, isBallCount, type BallCount } from './ballCount';
 import { defaultDrillSec, parseDrillSec } from './drill';
 import { defaultTrailStyle, isTrailStyle, type TrailStyle } from './trailShape';
 import { isScoreMode, type ScoreMode } from './stats';
@@ -19,6 +20,9 @@ import { clampRadiusFrac, defaultRadiusFrac } from './targets';
  *
  * - 2 (2026-12-07): `colorSearch` is off by default (SPEC 3.9). The detector model is not saved,
  *   so it always starts at the default and needs no migration.
+ *
+ * A new field with a default (`ballCount`, SPEC 7.1) needs no bump: an older save lacks it and
+ * parses to the default.
  */
 export const settingsVersion = 2;
 const oldestSettingsVersion = 1;
@@ -55,6 +59,8 @@ export interface Settings {
   scoreMode: ScoreMode;
   /** The tracker HUD is shown (SPEC 6.2). */
   hudVisible: boolean;
+  /** How many balls the player juggles (SPEC 7.1): the tracker is stricter about new tracks once it knows this many. */
+  ballCount: BallCount;
   /** The color search refines each ball's position between detections (SPEC 2.5); off (the default), only the detector measures: on, it cost peaks on dim and washed-out clips (SPEC 3.9). */
   colorSearch: boolean;
   /** How long a practice dot stays, in seconds (SPEC 5.2). */
@@ -87,6 +93,7 @@ export const defaultSettings: Settings = {
   drillSec: defaultDrillSec,
   scoreMode: 'points',
   hudVisible: false,
+  ballCount: defaultBallCount,
   colorSearch: false,
   trailFadeSec: defaultFadeSec,
   autoCorrect: true,
@@ -172,6 +179,7 @@ export function parseSettings(text: string | null): Settings {
     drillSec: parseDrillSec(raw.drillSec),
     scoreMode: isScoreMode(raw.scoreMode) ? raw.scoreMode : defaultSettings.scoreMode,
     hudVisible: raw.hudVisible === true,
+    ballCount: isBallCount(raw.ballCount) ? raw.ballCount : defaultBallCount,
     colorSearch: raw.colorSearch === true,
     trailFadeSec: finite(raw.trailFadeSec) ? clampFadeSec(raw.trailFadeSec) : defaultFadeSec,
     autoCorrect: raw.autoCorrect !== false,

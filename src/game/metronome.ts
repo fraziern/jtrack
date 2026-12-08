@@ -3,12 +3,21 @@
  * *rate* close to its BPM, not throws that land on the beats, so nothing here needs the audio
  * clock: tempo comes from the throws' own apex times (media time).
  */
+import { defaultBallCount, type BallCount } from './ballCount';
 import { dropSec } from './drop';
 
 export const minBpm = 40;
-/** A 3-ball cascade runs about 3-5 throws/s. */
-export const maxBpm = 300;
+/** The slider's top: 7 throws/s, above what 5 balls need. */
+export const maxBpm = 420;
 export const defaultBpm = 120;
+
+/**
+ * The highest rate Match my throws believes before it halves it (two apexes per beat). A 3-ball
+ * cascade runs about 3-5 throws/s; more balls get a bit more room (SPEC 7.1, to tune on the
+ * 4- and 5-ball clips in 7.4).
+ */
+export const throwRateCeilingBpm = (balls: BallCount = defaultBallCount): number =>
+  300 + 60 * (balls - 3);
 
 export const clampBpm = (bpm: number): number =>
   Number.isFinite(bpm) ? Math.min(maxBpm, Math.max(minBpm, Math.round(bpm))) : defaultBpm;
@@ -73,9 +82,12 @@ export const maxThrowsKept = 32;
 
 /**
  * The BPM that matches practice throws: the median interval between consecutive apexes is one
- * beat. Halved while over `maxBpm`; null with too few apexes.
+ * beat. Halved while over the ball count's `throwRateCeilingBpm`; null with too few apexes.
  */
-export function bpmFromApexes(apexTimesSec: readonly number[]): number | null {
+export function bpmFromApexes(
+  apexTimesSec: readonly number[],
+  balls: BallCount = defaultBallCount,
+): number | null {
   if (apexTimesSec.length < minMarksForSuggestion) return null;
   const sorted = [...apexTimesSec].sort((a, b) => a - b);
   const gaps: number[] = [];
@@ -89,7 +101,8 @@ export function bpmFromApexes(apexTimesSec: readonly number[]): number | null {
   const median =
     gaps.length % 2 === 1 ? (gaps[mid] ?? 0) : ((gaps[mid - 1] ?? 0) + (gaps[mid] ?? 0)) / 2;
   let bpm = 60 / median;
-  while (bpm > maxBpm) bpm /= 2;
+  const ceiling = throwRateCeilingBpm(balls);
+  while (bpm > ceiling) bpm /= 2;
   return clampBpm(bpm);
 }
 

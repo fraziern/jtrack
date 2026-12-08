@@ -18,6 +18,7 @@ import {
   type TempoClass,
 } from './game/metronome';
 import { ArcadeTracker } from './game/arcade';
+import { BallCountWatch, ballCountText, parseBallCount, type BallCount } from './game/ballCount';
 import { dropSec } from './game/drop';
 import { ArcadePopups } from './ui/arcadePopups';
 import { SoundPack } from './ui/soundPack';
@@ -157,7 +158,11 @@ if (typeof PerformanceObserver !== 'undefined') {
     // An older Chrome without long animation frames: no notes.
   }
 }
+/** How many balls the player juggles (SPEC 7.1); the tracker and Match my throws use it. */
+let ballCount: BallCount = saved.ballCount;
+const ballCountWatch = new BallCountWatch();
 let tracker = new TrackManager({
+  expectedBalls: ballCount,
   onEvent: (e) => {
     trackLog.event(e);
   },
@@ -300,6 +305,14 @@ hud.setVisible(hudToggle.checked);
 hudToggle.addEventListener('change', () => {
   hud.setVisible(hudToggle.checked);
   videoCanvas.draw(); // the tracker trails follow it
+  persistSoon();
+});
+const ballCountSelect = byId('ball-count-select', HTMLSelectElement);
+ballCountSelect.value = String(ballCount);
+ballCountSelect.addEventListener('change', () => {
+  ballCount = parseBallCount(ballCountSelect.value);
+  tracker.setExpectedBalls(ballCount);
+  ballCountWatch.reset();
   persistSoon();
 });
 // The color search refines positions between detections; on washed-out balls it can mislead the
@@ -539,6 +552,7 @@ function currentSettings(): Settings {
     drillSec: drillSec(),
     scoreMode: scoreModeNow(),
     hudVisible: hudToggle.checked,
+    ballCount,
     colorSearch: colorSearchToggle.checked,
     source: lastSourceKind,
     boxVisible: boxToggle.checked,
@@ -621,7 +635,7 @@ bpmSlider.addEventListener('input', () => {
   persistSoon();
 });
 matchBpmButton.addEventListener('click', () => {
-  const bpm = bpmFromApexes(practiceMarks.apexTimesSec());
+  const bpm = bpmFromApexes(practiceMarks.apexTimesSec(), ballCount);
   if (bpm === null) {
     say('Throw 4+ times in practice, then Match my throws');
     return;
@@ -1229,6 +1243,7 @@ scheduler.onFrame((frame) => {
     peakDetector = new PeakDetector(peakOptionsForFrame(heightPx));
     tracker = new TrackManager({
       ...trackerOptionsForFrame(heightPx),
+      expectedBalls: ballCount, // the soft cap needs `?opts={"fullBirthBoost":0.15}` (dev); off by default
       ...devTrackerOptions,
       firstId: tracker.nextTrackId,
       onEvent: (e) => {
@@ -1418,6 +1433,16 @@ function updateHud(mediaTimeSec: number, frameIndex: number | null): void {
     'tracks',
     `${String(live.length)} active, ${String(held.length)} held, ${String(tracker.nextTrackId - 1)} IDs issued`,
   );
+  // The player's ball count against what the tracker follows (SPEC 7.1): only reported once it
+  // has lasted, and not while nothing is moving.
+  const mismatch = ballCountWatch.update(
+    mediaTimeSec,
+    live.length + held.length,
+    ballCount,
+    live.length > 0 && !video.paused,
+  );
+  const ballsText = ballCountText(live.length + held.length, ballCount);
+  hud.set('balls', mismatch === null ? ballsText : `${ballsText}: check the tracking`);
   hud.set(
     'gravity',
     trackerHeightPx > 0

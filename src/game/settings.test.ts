@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { maxBpm } from './metronome';
 import { defaultSettings, parseSettings, serializeSettings, type Settings } from './settings';
 
 const full: Settings = {
@@ -14,6 +15,7 @@ const full: Settings = {
   drillSec: 90,
   scoreMode: 'hits',
   hudVisible: true,
+  ballCount: 5,
   colorSearch: false,
   trailFadeSec: 45,
   autoCorrect: false,
@@ -67,7 +69,7 @@ describe('settings', () => {
       metronomeRipple: true,
       metronomeTail: true,
     });
-    expect(parseSettings(JSON.stringify({ version: 2, bpm: 9999 })).bpm).toBe(300);
+    expect(parseSettings(JSON.stringify({ version: 2, bpm: 9999 })).bpm).toBe(maxBpm);
     expect(parseSettings(JSON.stringify({ version: 2, bpm: 'fast' })).bpm).toBe(120);
   });
 
@@ -159,6 +161,18 @@ describe('settings', () => {
     delete old.hudVisible; // saved before the switch existed
     expect(parseSettings(JSON.stringify(old)).hudVisible).toBe(false);
     expect(parseSettings(serializeSettings(full)).hudVisible).toBe(true);
+  });
+
+  it('juggles 3 balls unless a save says 4 or 5 (SPEC 7.1)', () => {
+    expect(defaultSettings.ballCount).toBe(3);
+    expect(parseSettings(serializeSettings(full)).ballCount).toBe(5);
+    expect(parseSettings(JSON.stringify({ ...full, ballCount: 4 })).ballCount).toBe(4);
+    for (const bad of [2, 6, 4.5, '4', null, 'five']) {
+      expect(parseSettings(JSON.stringify({ ...full, ballCount: bad })).ballCount).toBe(3);
+    }
+    const old: Record<string, unknown> = { ...full };
+    delete old.ballCount; // saved before the setting existed
+    expect(parseSettings(JSON.stringify(old)).ballCount).toBe(3);
   });
 
   it('keeps the color search off unless it was switched on', () => {

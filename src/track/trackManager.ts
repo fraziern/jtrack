@@ -57,6 +57,19 @@ export interface TrackManagerOptions {
   minBirthScore?: number;
   /** Matched rounds that confirm a tentative track (and give it an ID). Default 3. */
   confirmHits?: number;
+  /**
+   * How many balls are in play (SPEC 7.1). While this many tracks are confirmed (active or held),
+   * a detection must score `fullBirthBoost` more to start another track: a soft cap meant to
+   * reject false boxes. It does nothing unless `fullBirthBoost` is set (see there). Default none.
+   */
+  expectedBalls?: number;
+  /**
+   * Added to `minBirthScore` while `expectedBalls` tracks are confirmed. Default 0 (off): at 0.15
+   * the 3-ball clip J1 lost peaks, since a stray track holding a slot kept a real ball from
+   * getting its own (3 runs: 22.7 of 50 matched without, 17.0 with; L2, K1, G3, A1 unchanged).
+   * To be measured again on 4- and 5-ball clips (SPEC 7.4, 7.6).
+   */
+  fullBirthBoost?: number;
   /** Below this speed, a track that missed a round goes dormant instead of dying. Default 150 px/s. */
   heldSpeedPxPerS?: number;
   /** How long a dormant track is kept. Default 5 s. */
@@ -329,6 +342,8 @@ export class TrackManager {
   private readonly maxMissedRounds: number;
   private readonly minBirthScore: number;
   private readonly confirmHits: number;
+  private expectedBalls: number | undefined;
+  private readonly fullBirthBoost: number;
   private readonly heldSpeedPxPerS: number;
   private readonly dormantTimeoutSec: number;
   private readonly maxCoastSec: number;
@@ -375,6 +390,11 @@ export class TrackManager {
     this.maxMissedRounds = opts.maxMissedRounds ?? 10;
     this.minBirthScore = opts.minBirthScore ?? 0.5;
     this.confirmHits = opts.confirmHits ?? 3;
+    this.expectedBalls = undefined;
+    this.setExpectedBalls(opts.expectedBalls);
+    this.fullBirthBoost = opts.fullBirthBoost ?? 0;
+    if (!(this.fullBirthBoost >= 0) || !Number.isFinite(this.fullBirthBoost))
+      throw new RangeError('fullBirthBoost must be 0 or positive');
     this.heldSpeedPxPerS = opts.heldSpeedPxPerS ?? 150;
     if (!Number.isInteger(this.maxMissedRounds))
       throw new RangeError('maxMissedRounds must be an integer');
@@ -766,13 +786,18 @@ export class TrackManager {
     candidates.forEach((t, ti) => {
       if (!matchedTrack.has(ti)) this.miss(t);
     });
+    // With every ball accounted for, a new track needs a more convincing box.
+    const birthScore =
+      this.expectedBalls !== undefined && this.confirmedCount() >= this.expectedBalls
+        ? this.minBirthScore + this.fullBirthBoost
+        : this.minBirthScore;
     // Strongest first, so of two boxes on one ball the better one starts the track.
     const born: { xPx: number; yPx: number }[] = [];
     points
       .map((p, pi) => ({ p, pi }))
       .sort((a, b) => b.p.d.score - a.p.d.score)
       .forEach(({ p, pi }) => {
-        if (matchedPoint.has(pi) || duplicate.has(pi) || p.d.score < this.minBirthScore) return;
+        if (matchedPoint.has(pi) || duplicate.has(pi) || p.d.score < birthScore) return;
         const size = Math.max(p.d.box.x2 - p.d.box.x1, p.d.box.y2 - p.d.box.y1);
         if (born.some((b) => Math.hypot(p.xPx - b.xPx, p.yPx - b.yPx) < 0.5 * size)) return;
         born.push({ xPx: p.xPx, yPx: p.yPx });
@@ -788,6 +813,20 @@ export class TrackManager {
       }
       return true;
     });
+  }
+
+  /** Changes the ball count in play (`expectedBalls`); undefined removes the cap. */
+  setExpectedBalls(balls: number | undefined): void {
+    if (balls !== undefined && !(Number.isInteger(balls) && balls >= 1))
+      throw new RangeError('expectedBalls must be a positive integer');
+    this.expectedBalls = balls;
+  }
+
+  /** Confirmed balls: active tracks and held (dormant) ones. */
+  private confirmedCount(): number {
+    let n = 0;
+    for (const t of this.tracks_) if (t.status === 'active' || t.status === 'dormant') n++;
+    return n;
   }
 
   private hit(

@@ -69,17 +69,32 @@ const el = {
   modelStatus: byId('model-status', HTMLElement),
   modelAuto: byId('model-auto', HTMLInputElement),
   frameList: byId('frame-list', HTMLOListElement),
+  ballKeys: byId('ball-keys', HTMLElement),
+  ballKeysHelp: byId('ball-keys-help', HTMLElement),
 };
+
+// The ball keys follow ballClasses.json, so they can't drift from the list.
+const keyedBalls = ballIds.slice(0, 9);
+el.ballKeys.textContent = keyedBalls.map((_, i) => String(i + 1)).join(' ');
+el.ballKeysHelp.textContent = `ball: ${keyedBalls.join(', ')} (selected or next box)`;
 
 const ctx = el.canvas.getContext('2d');
 if (ctx === null) throw new Error('Canvas 2D context unavailable');
 
-const ballColors: Record<BallId, string> = {
+/** Box and text color per ball id; keep them apart on screen (blue/lightblue, white/unknown). */
+const ballColors: Readonly<Record<BallId, string>> = {
   red: '#ff4d4d',
   green: '#4dff6a',
   blue: '#4da3ff',
-  unknown: '#ffffff',
+  unknown: '#9aa0a6',
+  purple: '#c07dff',
+  white: '#ffffff',
+  lightblue: '#5ef2ff',
 };
+
+function ballColor(ball: BallId): string {
+  return ballColors[ball] ?? '#ffffff';
+}
 
 /**
  * The <video> sits under the canvas (which paints over it), full size and visible to the
@@ -679,18 +694,18 @@ function updateProgress(): void {
     el.frameList.replaceChildren();
     return;
   }
-  const counts: Record<BallId, number> = { red: 0, green: 0, blue: 0, unknown: 0 };
+  const counts = new Map<BallId, number>(ballIds.map((id) => [id, 0]));
   let boxes = 0;
   for (const f of labels.frames) {
     for (const b of f.boxes) {
-      counts[b.ball]++;
+      counts.set(b.ball, (counts.get(b.ball) ?? 0) + 1);
       boxes++;
     }
   }
   el.progress.textContent =
     `${totalText(frameCounts, targetFrames)}\n` +
     `This clip: ${String(labels.frames.length)} frames, ${String(boxes)} boxes\n` +
-    ballIds.map((id) => `${id} ${String(counts[id])}`).join(' · ');
+    ballIds.map((id) => `${id} ${String(counts.get(id) ?? 0)}`).join(' · ');
   const currentKey = state.shownT === null ? '' : frameKey(state.shownT);
   el.frameList.replaceChildren(
     ...labels.frames.map((f) => {
@@ -757,12 +772,12 @@ function draw(): void {
   const drawBox = (box: LabelBox, selected: boolean, dashed: boolean): void => {
     const [x1, y1] = toCanvas(box.x1, box.y1);
     const [x2, y2] = toCanvas(box.x2, box.y2);
-    ctx.strokeStyle = ballColors[box.ball];
+    ctx.strokeStyle = ballColor(box.ball);
     ctx.lineWidth = (selected ? 2 : 1.5) * dpr;
     ctx.setLineDash(dashed ? [5 * dpr, 4 * dpr] : []);
     ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
     ctx.setLineDash([]);
-    ctx.fillStyle = ballColors[box.ball];
+    ctx.fillStyle = ballColor(box.ball);
     ctx.font = `${String(11 * dpr)}px ui-monospace, monospace`;
     ctx.fillText(box.ball, x1, y1 - 3 * dpr);
     if (selected) {
@@ -973,7 +988,7 @@ window.addEventListener('keydown', (e) => {
       deleteBox(i);
       edited();
     }
-  } else if (key >= '1' && key <= '4') {
+  } else if (key >= '1' && key <= '9') {
     const ball = ballIds[Number(key) - 1];
     if (ball !== undefined && canEdit()) setBall(ball);
   } else if (key === 'escape') {

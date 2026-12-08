@@ -53,6 +53,20 @@ Start every clip with **~3 s standing still, then show each ball to the camera o
 
 **A1–A3, B1, C1 and D1 are all required to finish step 0.5** (they record easily in one session). E1/F1 aren't needed until M4. G1–G3 relax section 2's framing on purpose: they test whether the detector works beyond the setup it was trained on (SPEC 4.3), so hold at least one of them out of training, as A2 is, and keep the rest of the settings above. H1 skips the ball-showing start (there are no balls) and the throw count below; its frames are labeled with no boxes, so the model learns what isn't a ball (hands, face, clothing, the room). When labeling H1, delete any suggested (dashed) boxes before accepting a frame. **Record H1 only where you also record a ball clip that goes into training** (same room, wall and camera): empty frames from a place the model never sees balls in teach it to ignore balls there (SPEC 4.3).
 
+### More balls and plain balls (M7, see `docs/multi-ball-plan.md`)
+
+Ball colors: red, green, blue, purple, white, light blue. Each ball in a pattern has its own color. Lights on, 45–60 s each; put one clip of each shot in `fixtures-private/test/`.
+
+| #   | What to juggle                                    | Used for                          |
+| --- | ------------------------------------------------- | --------------------------------- |
+| M1  | **4 LED balls**, fountain (or any 4-ball pattern) | 4-ball tracking, peaks            |
+| M2  | **5 LED balls**, cascade                          | 5-ball tracking, peaks            |
+| N1  | **3 plain (unlit) balls**, cascade                | Plain-ball detection and tracking |
+| N2  | **4 plain balls**                                 | As N1                             |
+| N3  | **5 plain balls**                                 | As N1                             |
+
+In the labeler, label a plain ball with its own color (keys 5–7 for purple, white, light blue) and an unlit LED ball `unknown`.
+
 For the peak ground truth (step 3.7), every clip just needs ≥ 50 clean throws. 45–60 s of cascade gives plenty.
 
 ## 5. Files

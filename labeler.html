@@ -58,8 +58,8 @@
           <dl class="keys">
             <dt>drag</dt>
             <dd>draw a box; drag a box or its edges to adjust</dd>
-            <dt>1 2 3 4</dt>
-            <dd>ball: red, green, blue, unknown (selected or next box)</dd>
+            <dt id="ball-keys">1 2 3 4</dt>
+            <dd id="ball-keys-help">ball: red, green, blue, unknown (selected or next box)</dd>
             <dt>Enter</dt>
             <dd>accept frame and go to the next stride</dd>
             <dt>D → / A ←</dt>
@@ -82,7 +82,8 @@
             glow. A frame with no ball visible can be accepted empty. Dashed boxes are suggestions
             (from earlier frames or the model, while the Suggest box is ticked; unticked, a new
             frame starts empty) and aren't saved until you accept. Model boxes take the ball of the
-            nearest suggestion; new ones are unknown until you press 1–3.
+            nearest suggestion; new ones are unknown until you press a ball key. Label a plain
+            (unlit) ball with its own color, and an unlit LED ball unknown.
           </p>
         </details>
         <h2>Accepted frames</h2>

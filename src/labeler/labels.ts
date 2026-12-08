@@ -3,12 +3,17 @@
  * One JSON file per clip, in fixtures-private/labels/ (never committed, SPEC D12).
  */
 
+import ballClasses from './ballClasses.json';
+
 /**
  * Ball identity. build_dataset.py trains these as the model's classes, in this order (SPEC
- * 4.3); they're also tracker ground truth.
+ * 4.3, 7.0); they're also tracker ground truth. The list lives in ballClasses.json so the
+ * labeler and build_dataset.py share it. Only append to it: the first four (red, green, blue,
+ * unknown) and their order are what existing label files and models mean, and keys 1-9 pick
+ * a ball by position. A plain (unlit) ball takes its own color; an unlit LED ball is 'unknown'.
  */
-export const ballIds = ['red', 'green', 'blue', 'unknown'] as const;
-export type BallId = (typeof ballIds)[number];
+export const ballIds: readonly string[] = ballClasses;
+export type BallId = string;
 
 export interface LabelBox {
   ball: BallId;

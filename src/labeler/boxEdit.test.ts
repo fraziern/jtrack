@@ -10,7 +10,7 @@ import {
   normalizeBox,
   removeBox,
 } from './boxEdit';
-import type { BallId, LabelBox } from './labels';
+import { ballIds, type BallId, type LabelBox } from './labels';
 
 const W = 1920;
 const H = 1080;
@@ -71,9 +71,14 @@ describe('boxEdit', () => {
   it('nextBallId takes the first unused color', () => {
     expect(nextBallId([])).toBe('red');
     expect(nextBallId([b('red', 0, 0, 5, 5), b('blue', 0, 0, 5, 5)])).toBe('green');
-    expect(nextBallId([b('red', 0, 0, 5, 5), b('green', 0, 0, 5, 5), b('blue', 0, 0, 5, 5)])).toBe(
-      'unknown',
-    );
+    const rgb = [b('red', 0, 0, 5, 5), b('green', 0, 0, 5, 5), b('blue', 0, 0, 5, 5)];
+    expect(nextBallId(rgb)).toBe('purple');
+    expect(nextBallId([...rgb, b('purple', 0, 0, 5, 5)])).toBe('white');
+  });
+
+  it('nextBallId is unknown once every color is in the frame', () => {
+    const all = ballIds.filter((id) => id !== 'unknown').map((id) => b(id, 0, 0, 5, 5));
+    expect(nextBallId(all)).toBe('unknown');
   });
 
   describe('carryOver', () => {
@@ -336,6 +341,9 @@ describe('fillMissingColor', () => {
       [b('red', 0, 0, 10, 10), b('red', 20, 0, 30, 10), b('unknown', 40, 0, 50, 10)],
       [b('red', 0, 0, 10, 10), b('green', 20, 0, 30, 10), b('blue', 40, 0, 50, 10)],
       [b('unknown', 0, 0, 10, 10)],
+      // colors outside red/green/blue: the missing one can't be known
+      [b('purple', 0, 0, 10, 10), b('unknown', 20, 0, 30, 10), b('white', 40, 0, 50, 10)],
+      [b('red', 0, 0, 10, 10), b('unknown', 20, 0, 30, 10), b('lightblue', 40, 0, 50, 10)],
       // one unknown and two colors, but four balls: not a single missing color
       [
         b('red', 0, 0, 10, 10),

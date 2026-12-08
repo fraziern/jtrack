@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ballIds,
   clipOptionText,
   emptyLabels,
   findFrame,
@@ -60,6 +61,31 @@ describe('labels', () => {
   });
 });
 
+describe('ballIds', () => {
+  it('keeps the original four classes first, in order (existing labels and models)', () => {
+    expect(ballIds.slice(0, 4)).toEqual(['red', 'green', 'blue', 'unknown']);
+  });
+
+  it('has no duplicates and fits the 1-9 ball keys', () => {
+    expect(new Set(ballIds).size).toBe(ballIds.length);
+    expect(ballIds.length).toBeLessThanOrEqual(9);
+  });
+
+  it('parseLabels accepts the new colors and still rejects unlisted ones', () => {
+    for (const ball of ['purple', 'white', 'lightblue']) {
+      const l = upsertFrame(emptyLabels('a.mp4', 1920, 1080), {
+        tSec: 1,
+        boxes: [{ ...box, ball }],
+      });
+      expect(parseLabels(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    }
+    const l = upsertFrame(emptyLabels('a.mp4', 1920, 1080), { tSec: 1, boxes: [box] });
+    expect(() =>
+      parseLabels({ ...l, frames: [{ tSec: 1, boxes: [{ ...box, ball: 'light blue' }] }] }),
+    ).toThrow(/ball/);
+  });
+});
+
 describe('frame counts', () => {
   const counts = new Map<string, number | null>([
     ['a.mp4', 12],
@@ -89,6 +115,11 @@ describe('modelBallIds', () => {
       'green',
       'blue',
       'unknown',
+    ]);
+    expect(modelBallIds({ names: ['red', 'purple', 'lightblue'] })).toEqual([
+      'red',
+      'purple',
+      'lightblue',
     ]);
     expect(modelBallIds({ names: ['ball'] })).toEqual(['unknown']);
     expect(modelBallIds({ names: ['red', 'ball'] })).toEqual(['red', 'unknown']);

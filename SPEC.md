@@ -12,7 +12,7 @@ A browser web app that watches a person juggling LED balls through a camera, tra
 | D4 | **Pose-based auto target placement is a later feature** (MediaPipe Pose) | Nice-to-have; manual placement first |
 | D5 | **Open source under AGPL-3.0; detector is Ultralytics YOLO** | Project is public, so AGPL obligations are met; Ultralytics gives the best training + ONNX export tooling |
 | D6 | **Baseline machine: the dev Windows PC with a discrete GPU.** WebGPU is the primary inference path; WASM is a fallback that only needs to work, not hit 50 fps | Benchmark on the hardware actually used for practice |
-| D7 | **3 balls at MVP**; 4–5 later. Tracker code stays N-generic, but tests and acceptance cover only 3 | Keeps M2/M3 scope tight |
+| D7 | **3 balls at MVP**; 4–5 later (now M7, see `docs/multi-ball-plan.md`). Tracker code stays N-generic, but tests and acceptance cover only 3 until M7 | Keeps M2/M3 scope tight |
 | D8 | **LED mode: each ball a distinct fixed color** for MVP. Same-color and color-cycling/flashing modes come later | Color gives ball identity cheaply; the balls are configurable, so this is a practice setting, not a limitation |
 | D9 | **Hit = peak inside the target circle, plus a graded 0–100 score** (see §4) | Binary hit for streaks, score for finer feedback |
 | D10 | **Front-facing camera only** (roughly perpendicular to the throwing plane) | Symmetrical L/R targets only make sense in this view |
@@ -423,6 +423,16 @@ Small changes to the clean UI (M6), collected here until someone picks them up.
 - **6.10 Drop the difficulty setting (*requested and built 2026-12-06*).** The Easy/Medium/Hard menu and presets are gone (`game/presets.ts` deleted; supersedes 5.3, and the “difficulty” in 5.6 records and in 6.6). Earlier rounds saved at different difficulties are pooled in the comparison with earlier rounds. The setup keeps one `radiusFrac` (a setup saved with presets reads as its selected preset's radius); the **Target radius** slider is under Advanced, and dragging a circle's edge is the usual way to resize. The Targets group is gone: the **Targets** switch sits in Display with a ↺ reset icon button. Round records no longer carry a level (old saved ones still load), so rounds are compared by length only and the history table has no level column. Checked by eye (2026-12-06).
 - **6.11 Source buttons (*requested and built 2026-12-06*).** The Input menu and Open clip… button are replaced by two icon buttons in the Source group, **Clip** and **Camera**; the pressed one is the active source. Camera starts the camera. Clip returns to the last opened clip when the camera (or an error) took over, and otherwise opens the file dialog (a different clip can also be dropped on the page). Checked by eye (2026-12-06).
 
+### M7 — 4–5 balls and plain balls (*requested 2026-12-07*)
+Full plan, decisions and steps: `docs/multi-ball-plan.md`. In short: any N-ball pattern, the player picks 3/4/5, LED balls each with a distinct color, plus a separate set of plain (unlit) balls in distinct colors. Ball colors now: red, green, blue, purple, white, light blue (`src/labeler/ballClasses.json`).
+- **7.0 Labeler colors (*built 2026-12-07*).** The labeler's ball list is `src/labeler/ballClasses.json` (red, green, blue, unknown, purple, white, lightblue), shared with `training/build_dataset.py`; keys 1–7 pick a ball. New colors are only appended, so existing labels and the four-class models keep their meaning. A plain ball is labeled with its own color, an unlit LED ball stays `unknown`. `fillMissingColor` now only fills in red/green/blue frames. *Done when:* tests, lint and build pass; the user labels a plain-ball clip with keys 5–7.
+- **7.1 Ball-count setting.** 3/4/5 in settings, tracker soft cap, HUD count, metronome range. *Pending.*
+- **7.2 Synthetic N-ball, any pattern.** *Pending.*
+- **7.3 Data-driven classes and tracker identity for N balls.** *Pending.*
+- **7.4 Fixtures and baseline.** Shots M1–N3 (user records). *Pending.*
+- **7.5 Detector retrain (branch).** Open question: plain balls labeled by color class vs. one `plain` class (default: by color; decide on eval). *Pending.*
+- **7.6 Acceptance for 4/5 balls.** *Pending.*
+
 ### Later
 - **Keep round data** (*requested 2026-12-05*, follow-up to 5.8): look at persistent storage of each round's data (the peaks, the still, the metrics), on the device only, so a past round's dashboard can be reopened from Round history and trends can cover spread and tempo. To settle: the storage (the history is `localStorage` today; stills likely need IndexedDB), size limits, and deleting.
 - **Dashboard axis switch** (*requested 2026-12-05*, deferred by the user): a switch on the dashboard's time-series graphs that splits them from a shared axis into separate axes, with a smooth visual transition both ways. To settle then: what it splits (height against sideways, L against R, or the vertical scale).
@@ -435,7 +445,7 @@ Small changes to the clean UI (M6), collected here until someone picks them up.
 - **Metronome rounds**: now step 5.10 (rate matching, not beat sync). Music reactivity in Free play can reuse its pulse.
 - **Free play** (*requested 2026-12-04*): a mode with the trail visualizations (5.5) but no targets and no scoring, just juggling for the look of it. Optional **sound reactivity**: the visuals react to music picked up by the microphone (e.g. trail width, brightness or color pulse with the beat or loudness, via Web Audio `AnalyserNode`; on-device, no audio leaves it; needs a microphone permission). Done when free play runs without targets and the trails visibly follow the music.
 - **Voice commands with Whisper** (*requested 2026-12-04*): hands-free control while juggling (e.g. "start", "stop", "suggest targets", "practice"), using a small Whisper model running on-device in the browser (no audio leaves the device). Needs a microphone permission and a short command vocabulary; check the model’s license is AGPL-compatible (OpenAI Whisper is MIT) and its size and speed on the baseline PC. Would drive the same actions as the Practice, Suggest targets and Start buttons (5.2).
-- 4–5 balls; same-color and color-cycling/flashing LED modes.
+- Same-color and color-cycling/flashing LED modes (4–5 balls is now M7).
 - Phone support (lower-res model, front/back camera choice).
 - Replay of last N seconds with peak markers.
 - **Trails mode** (*requested 2026-11-30*): a user-facing mode that draws a trail behind each ball along the path it has moved, with an adjustable length (e.g. a slider in seconds of history, cut by frame `mediaTime`, so it works on clips and seeks). It extends 2.3's debug trails with the length control and each track's learned color (2.4); drawn in `ui/` as a display-only overlay (mirrored with the view, never the data).

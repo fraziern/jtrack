@@ -1,8 +1,11 @@
 import type { Box } from '../detect/types';
 import { ballIds, type BallId, type FrameLabel, type LabelBox } from './labels';
 
-/** The lit ball colors, in the labeler's order (every ball id but 'unknown'). */
-const ballColors = ballIds.filter((id): id is Exclude<BallId, 'unknown'> => id !== 'unknown');
+/** The ball colors, in the labeler's order (every ball id but 'unknown'). */
+const ballColors = ballIds.filter((id) => id !== 'unknown');
+
+/** The original three-ball set. fillMissingColor only reasons about these. */
+const trioColors: readonly string[] = ['red', 'green', 'blue'];
 
 /** Which part of a box a drag grabs. */
 export type Handle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -113,15 +116,22 @@ export function dragBox(
 
 /**
  * After a box is deleted from an unaccepted frame: if exactly one box is 'unknown' and the
- * others hold two different colors, it must be the missing color (each color is one ball),
- * so it gets that color. Any other mix is returned unchanged.
+ * others hold two different colors of the red/green/blue set, it must be the missing one
+ * (each color is one ball), so it gets that color. Any other mix, including frames with the
+ * other colors (where the missing one can't be known), is returned unchanged.
  */
 export function fillMissingColor(boxes: readonly LabelBox[]): LabelBox[] {
   const unknown = boxes.filter((b) => b.ball === 'unknown');
   const colors = new Set(boxes.filter((b) => b.ball !== 'unknown').map((b) => b.ball));
-  const missing = ballColors.filter((id) => !colors.has(id));
+  const missing = trioColors.filter((id) => !colors.has(id));
   const only = missing[0];
-  if (unknown.length !== 1 || boxes.length !== 3 || colors.size !== 2 || only === undefined) {
+  if (
+    unknown.length !== 1 ||
+    boxes.length !== 3 ||
+    colors.size !== 2 ||
+    missing.length !== 1 ||
+    only === undefined
+  ) {
     return [...boxes];
   }
   return boxes.map((b) => (b.ball === 'unknown' ? { ...b, ball: only } : b));
@@ -136,7 +146,7 @@ export function removeBox(boxes: readonly LabelBox[], i: number, accepted: boole
   return accepted ? rest : fillMissingColor(rest);
 }
 
-/** The identity for a new box: the first of red/green/blue not yet in the frame. */
+/** The identity for a new box: the first color (red, green, blue, purple, ...) not yet in the frame. */
 export function nextBallId(boxes: readonly LabelBox[]): BallId {
   for (const id of ballColors) {
     if (!boxes.some((b) => b.ball === id)) return id;

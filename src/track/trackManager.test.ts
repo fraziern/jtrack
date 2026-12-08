@@ -256,6 +256,33 @@ describe('TrackManager: expected ball count (SPEC 7.1)', () => {
     expect(weakBoxAfterTwoBalls({ expectedBalls: 2 })).toBe(3);
   });
 
+  it('counts a held (dormant) ball but not a tentative track', () => {
+    const cap = { expectedBalls: 2, fullBirthBoost: 0.15 };
+    // Held: B stops being detected while at rest, goes dormant, and still fills its slot.
+    const held = new TrackManager(cap);
+    for (let i = 0; i < 4; i++) {
+      held.advance(i / 60);
+      held.ingest(i / 60, [det(100, 100), det(300, 100)]);
+    }
+    held.advance(4 / 60);
+    held.ingest(4 / 60, [det(100, 100)]);
+    expect(held.tracks.map((t) => t.status).sort()).toEqual(['active', 'dormant']);
+    held.advance(5 / 60);
+    held.ingest(5 / 60, [det(100, 100), { ...det(500, 100), score: 0.6 }]);
+    expect(held.tracks).toHaveLength(2);
+    // Tentative: a second track that is not confirmed yet leaves room.
+    const young = new TrackManager(cap);
+    for (let i = 0; i < 4; i++) {
+      young.advance(i / 60);
+      young.ingest(i / 60, [det(100, 100)]);
+    }
+    young.advance(4 / 60);
+    young.ingest(4 / 60, [det(100, 100), det(300, 100)]); // B is tentative
+    young.advance(5 / 60);
+    young.ingest(5 / 60, [det(100, 100), det(300, 100), { ...det(500, 100), score: 0.6 }]);
+    expect(young.tracks).toHaveLength(3);
+  });
+
   it('a strong box still starts a track when the count is reached', () => {
     const m = new TrackManager({ expectedBalls: 2, fullBirthBoost: 0.15 });
     for (let i = 0; i < 4; i++) {

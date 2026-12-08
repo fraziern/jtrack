@@ -1243,7 +1243,7 @@ scheduler.onFrame((frame) => {
     peakDetector = new PeakDetector(peakOptionsForFrame(heightPx));
     tracker = new TrackManager({
       ...trackerOptionsForFrame(heightPx),
-      expectedBalls: ballCount, // the soft cap needs `?opts={"fullBirthBoost":0.15}` (dev); off by default
+      expectedBalls: ballCount, // only acts with `fullBirthBoost` (dev: `?opts=`); off by default
       ...devTrackerOptions,
       firstId: tracker.nextTrackId,
       onEvent: (e) => {

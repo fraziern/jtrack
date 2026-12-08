@@ -12,7 +12,10 @@ export function isBallCount(v: unknown): v is BallCount {
   return ballCounts.some((n) => n === v);
 }
 
-/** A stored number or a menu's text as a ball count; anything else is the default. */
+/**
+ * A stored number or a menu's text as a ball count; anything else is the default. Settings use
+ * `isBallCount` instead, so a saved string is rejected there but a menu's text is accepted here.
+ */
 export function parseBallCount(v: unknown): BallCount {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return isBallCount(n) ? n : defaultBallCount;
@@ -41,6 +44,8 @@ export class BallCountWatch {
       this.sinceSec = null;
       return null;
     }
+    // A seek or loop back in time starts the count again.
+    if (this.sinceSec !== null && tSec < this.sinceSec) this.sinceSec = null;
     this.sinceSec ??= tSec;
     return tSec - this.sinceSec >= mismatchSec ? tracked - expected : null;
   }

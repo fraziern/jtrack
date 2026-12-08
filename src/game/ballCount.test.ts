@@ -43,6 +43,14 @@ describe('BallCountWatch', () => {
     expect(w.update(4.5, 4, 5, true)).toBeNull(); // and the clock restarted
   });
 
+  it('starts over when the clip seeks or loops back', () => {
+    const w = new BallCountWatch();
+    w.update(10, 4, 5, true);
+    expect(w.update(12, 4, 5, true)).toBe(-1);
+    expect(w.update(1, 4, 5, true)).toBeNull(); // jumped back to 1 s
+    expect(w.update(1 + mismatchSec, 4, 5, true)).toBe(-1);
+  });
+
   it('reset clears a running mismatch', () => {
     const w = new BallCountWatch();
     w.update(0, 3, 5, true);

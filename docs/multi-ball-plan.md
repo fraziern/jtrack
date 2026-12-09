@@ -77,7 +77,7 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
 ### 7.4 Fixtures and baseline (user records; I measure)
 
 - Shot list in `docs/recording-fixtures.md` and `fixtures-private/README.md` (next letter **M**):
-  M1 4 plain (recorded), M2 5 plain, M3 3 plain, M4 4 LED, M5 5 LED; the type and count are in the name (`20261207_M1_plain_4b_01.mp4`, `..._M5_lights-on_5b_01.mp4`); 45–60 s each; one of each kind to `fixtures-private/test/`.
+  M1 4 plain (recorded), M2 5 plain, M3 3 plain; the type and count are in the name (`20261207_M1_plain_4b_01.mp4`); 45–60 s each; one of each kind to `fixtures-private/test/`. **M4 (4 LED) and M5 (5 LED) are moved to SPEC "Later" (2026-12-09, user decision).**
 - Mark peaks (3.7 tool) on the test clips.
 - Baseline with today's model: `npm run live:round -- <clip> --eval both --runs 3`; record peaks recall/error, detection recall per clip in SPEC.
 
@@ -90,7 +90,7 @@ Goal: the user can label unlit/plain balls in more than 3 colors right away. The
 
 ### 7.6 Acceptance for 4/5 balls
 
-- Extend SPEC §9: stable IDs ≥ 95% flight frames, peak error ≤ 1 ball diameter, ≥ 50 fps — on the M4/M5 (LED) and M1/M2 (plain) clips. `eval:tracks` one-ID metric is valid for LED (distinct colors); for plain with repeated hue classes report it as n/a.
+- Extend SPEC §9: stable IDs ≥ 95% flight frames, peak error ≤ 1 ball diameter, ≥ 50 fps — on the M1/M2 (plain) clips (the M4/M5 LED clips follow later). The `eval:tracks` one-ID metric is valid for balls of distinct colors; with repeated hue classes report it as n/a.
 - Regression: 3-ball clips (L2, K1, J1, G3, A1) means across ≥ 3 live:round runs, not worse than before M7.
 - Final: one live camera check per ball count (laptop plugged in, non-Silent plan).
 

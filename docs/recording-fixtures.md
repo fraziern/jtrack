@@ -62,8 +62,8 @@ Ball colors: red, green, blue, purple, white, light blue. Each ball in a pattern
 | M1  | **4 plain (unlit) balls** (recorded: `_01` and `_03` fountains for training, `_4b_552_02` the siteswap 552 as a test clip) | Plain-ball detection and tracking |
 | M2  | **5 plain balls**                                                                                                          | As M1                             |
 | M3  | **3 plain balls**                                                                                                          | As M1                             |
-| M4  | **4 LED balls**, lights on                                                                                                 | 4-ball tracking, peaks            |
-| M5  | **5 LED balls**, lights on                                                                                                 | 5-ball tracking, peaks            |
+| M4  | **4 LED balls**, lights on (later: not needed for M7)                                                                      | 4-ball tracking, peaks            |
+| M5  | **5 LED balls**, lights on (later: not needed for M7)                                                                      | 5-ball tracking, peaks            |
 
 Any pattern is fine (fountain, cascade, ...). Each shot is one clip to start with; add a second clip of a shot as `_02`. The ball type and count go in the name, and the pattern too when it is not a fountain or a cascade (section 5). Put one of these clips in `fixtures-private/test/`, the others in `train/`.
 

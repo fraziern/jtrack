@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ballColorNames } from '../detect/ballClasses';
 import { detectionColor, drawDetections } from './detectionOverlay';
 
 const coco = { id: 'yolo26n-320', inputSizePx: 320, classes: 'coco' } as const;
@@ -12,6 +13,12 @@ describe('detectionColor', () => {
       '#4da3ff',
       '#ffffff',
     ]);
+  });
+
+  it('gives every class of the shared list its own box color', () => {
+    const colors = ballColorNames.map((_, id) => detectionColor(ball, id));
+    expect(colors).not.toContain('#39ff14'); // the generic fallback means a class has no entry
+    expect(new Set(colors).size).toBe(ballColorNames.length);
   });
 
   it('draws COCO balls green and other classes amber', () => {

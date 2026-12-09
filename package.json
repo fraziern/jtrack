@@ -17,7 +17,7 @@
     "test:watch": "vitest",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "eval:tracks": "node tools/evalTracks.ts",
+    "eval:tracks": "npx vite-node tools/evalTracks.ts --",
     "eval:peaks": "npx vite-node tools/evalPeaks.ts --",
     "eval:detections": "npx vite-node tools/evalDetections.ts --",
     "live:round": "node tools/liveRound.ts"

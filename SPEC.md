@@ -284,6 +284,19 @@ Each step is small, self-contained, and ends with a **Done when** check that can
   - *Cause.* On L2, 64% of the missed marks had a detector-caused filter restart less than 0.1 s before the apex (13% of the found ones; K1: almost none). The restart leaves too few clean points while the ball rises, so the track is never armed, and when a fit exists the apex has passed. `tools/apexRestarts.ts` counts these. Small restarts do not break the trail (`trailBreakPx`), so it is not a gap.
   - *Peak detector.* A track that was seen rising and then lost its fits reports the apex at its first clean fit if the apex is at least 0.05 s inside that fit's window and its residual is at most half the limit (looser values added extras on J1). Alone it is not enough on L2 (44) and adds J1 extras; replay overstated it (47–49) because it reuses the blobs found live.
   - *Outcome.* Color search is off by default (D14: indoor first; no clip in this set did better with it on, and the late fit recovers the A1 dip). Known misses against the acceptance rules: K1 extras +2.3, J1 mean error 0.26 against 0.17 (a few large outliers). Settings version 2 (`settingsVersion`, `resetOnNewVersion` in `src/game/settings.ts`) resets `colorSearch` once for anyone who saved under version 1, even if they had it on; the rest of a version 1 save is kept. The detector model is not saved, so it always starts at the default. Bump the version and list the field whenever a key tracking or detection default changes again. Not done: an automatic switch by light (no signal tested), a live L2 confirmation. Plan: `docs/peak-improvement-plan.md`.
+  *Peaks only after a throw (2026-12-08, trial model m1-55550 `ball-416`, headless `live:round --trial`, 3 runs; matched / extra):* the detection-improvement report's raw-measurement fit was not needed: with the trial model, restarts near the apex no longer separate missed marks from found ones on L2, K1 and G3. Most remaining misses came with an extra 0.2–0.3 s earlier: a ball carried up into the hand and held fits a small parabola with an apex at hand level (rms 10–17 px, just under the size-scaled limit), it was reported, and `minPeakGapSec` then blocked the real apex. Those tracks had not been seen rising for about 0.7 s (real apexes: 0.07 s). Now `PeakDetector` reports only if `Track.lastRisingSec` is within `maxSinceRisingSec` (0.45 s), and a refused peak changes no state.
+
+  | Clip | Before | After |
+  | --- | --- | --- |
+  | L2 | 48.3 / 1.7 | **50 / 0** |
+  | K1 | 49 / 1 | **49.7 / 0** |
+  | J1 | 49 / 1 | 49.3 / 0.3 |
+  | G3 | 48.3 / 5.7 | 49.7 / 5 |
+  | A1 | 45 / 1.7 | 45 / 0.7 |
+  | M1 552_02 | 17.7 / 3.7 | 18 / 2.7 |
+  | M1 05 | 52.3 / 3.3 | 53.7 / 3.7 |
+
+  Open: A1's five startup misses (0.09–1.55 s), G3's extras at 19–20 s (some may be unmarked throws), M1 extras with rms 0 (predicted tracks) and M1 05's mean error 0.2 diameters.
 
 ### M4 — Custom model
 

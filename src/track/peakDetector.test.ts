@@ -7,7 +7,13 @@ const gPxPerS2 = 2400;
 const fps = 60;
 
 /** A track view with just what the detector reads. */
-function track(id: number, trail: TrailPoint[], status: TrackStatus = 'active', sizePx = 0): Track {
+function track(
+  id: number,
+  trail: TrailPoint[],
+  status: TrackStatus = 'active',
+  sizePx = 0,
+  lastRisingSec = Number.POSITIVE_INFINITY, // by default always "rising recently": the flights below rise
+): Track {
   const last = trail[trail.length - 1];
   return {
     id,
@@ -22,6 +28,7 @@ function track(id: number, trail: TrailPoint[], status: TrackStatus = 'active', 
     hits: 10,
     missedRounds: 0,
     coastSec: 0,
+    lastRisingSec,
     sizePx,
     trail,
   };
@@ -408,6 +415,39 @@ describe('PeakDetector: one flight', () => {
     expect(report(Number.NaN)).toBe(report(0)); // an unusable size falls back to the floor
   });
 
+  it('does not report a parabola of a ball that was not flying up lately (carried and held at the hand)', () => {
+    // The same perfect flight, but the tracker has not seen the ball rise for a second: a fit of a
+    // carried ball, not a throw.
+    const detector = new PeakDetector();
+    const peaks: Peak[] = [];
+    const trail: TrailPoint[] = [];
+    for (let i = 0; i < 50; i++) {
+      const t = i / fps;
+      trail.push({ tSec: t, ...flight(t), ...(i === 0 ? { gap: true } : {}) });
+      peaks.push(...detector.update(t, [track(1, [...trail], 'active', 0, t - 1)], gPxPerS2));
+    }
+    expect(peaks).toHaveLength(0);
+  });
+
+  it('a refused peak does not block the next real one (minPeakGapSec)', () => {
+    const detector = new PeakDetector();
+    const peaks: Peak[] = [];
+    const trail: TrailPoint[] = [];
+    // Frames 0-49: a flight never seen rising (refused). Frames 50-99: a second flight, seen rising,
+    // whose apex (0.42 s after its start) is less than minPeakGapSec after the refused apex's frame time.
+    for (let i = 0; i < 100; i++) {
+      const t = i / fps;
+      const second = i >= 50;
+      const p = second ? flight(t - 50 / fps) : flight(t);
+      trail.push({ tSec: t, ...p, ...(i === 0 || i === 50 ? { gap: true } : {}) });
+      peaks.push(
+        ...detector.update(t, [track(1, [...trail], 'active', 0, second ? t : t - 1)], gPxPerS2),
+      );
+    }
+    expect(peaks).toHaveLength(1);
+    expect(peaks[0]?.tSec).toBeCloseTo(50 / fps + 0.42, 3);
+  });
+
   it('validates its options', () => {
     expect(() => new PeakDetector({ maxRmsBallFrac: -0.1 })).toThrow(RangeError);
     expect(() => new PeakDetector({ maxRmsBallFrac: Number.NaN })).toThrow(RangeError);
@@ -418,6 +458,7 @@ describe('PeakDetector: one flight', () => {
     expect(() => new PeakDetector({ minSamples: Number.NaN })).toThrow(RangeError);
     expect(() => new PeakDetector({ maxTrailAgeSec: 0 })).toThrow(RangeError);
     expect(() => new PeakDetector({ minPeakGapSec: -1 })).toThrow(RangeError);
+    expect(() => new PeakDetector({ maxSinceRisingSec: 0 })).toThrow(RangeError);
     expect(() => new PeakDetector().update(Number.NaN, [], gPxPerS2)).toThrow(RangeError);
     expect(peakOptionsForFrame(1080).maxRmsPx).toBeCloseTo(6);
     expect(() => peakOptionsForFrame(0)).toThrow(RangeError);

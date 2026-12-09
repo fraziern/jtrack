@@ -39,6 +39,7 @@ const flying = (over: Partial<Track> = {}): Track => ({
   hits: 10,
   missedRounds: 0,
   coastSec: 0,
+  lastRisingSec: 0,
   trail: Array.from({ length: 30 }, (_, i) => ({ tSec: i * 0.01, xPx: 500, yPx: 400 - i * 10 })),
   sizePx: 40,
   ...over,

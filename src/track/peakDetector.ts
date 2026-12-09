@@ -62,6 +62,13 @@ export interface PeakDetectorOptions {
   maxTrailAgeSec?: number;
   /** A track reports at most one peak per this many seconds (a throw takes much longer). Default 0.3 s. */
   minPeakGapSec?: number;
+  /**
+   * A peak needs the track's velocity to have been clearly upward within this long before the frame
+   * that reports it (`Track.lastRisingSec`). A ball carried up into the hand and held, or a catch
+   * and re-throw junction, fits a small parabola with a low "apex" but was not flying up; reported,
+   * it also blocks the real apex of the next throw through `minPeakGapSec`. Default 0.45 s.
+   */
+  maxSinceRisingSec?: number;
 }
 
 /**
@@ -169,6 +176,7 @@ export class PeakDetector {
   private readonly maxStaleSec: number;
   private readonly maxTrailAgeSec: number;
   private readonly minPeakGapSec: number;
+  private readonly maxSinceRisingSec: number;
   private lastNowSec = Number.NEGATIVE_INFINITY;
   private states = new Map<number, TrackState>();
 
@@ -182,6 +190,7 @@ export class PeakDetector {
     this.maxStaleSec = opts.maxStaleSec ?? 0.25;
     this.maxTrailAgeSec = opts.maxTrailAgeSec ?? 0.1;
     this.minPeakGapSec = opts.minPeakGapSec ?? 0.3;
+    this.maxSinceRisingSec = opts.maxSinceRisingSec ?? 0.45;
     if (this.windowsSec.length === 0 || this.windowsSec.some((w) => !(w > 0)))
       throw new RangeError('windowsSec must be a non-empty list of positive numbers');
     for (const [name, value] of [
@@ -192,6 +201,7 @@ export class PeakDetector {
       ['maxStaleSec', this.maxStaleSec],
       ['maxTrailAgeSec', this.maxTrailAgeSec],
       ['minPeakGapSec', this.minPeakGapSec],
+      ['maxSinceRisingSec', this.maxSinceRisingSec],
     ] as const) {
       if (!(value > 0) || !Number.isFinite(value)) throw new RangeError(`${name} must be positive`);
     }
@@ -261,7 +271,9 @@ export class PeakDetector {
           tNowSec - state.lostArmedSec <= LATE_FIT_MAX_LOSS_SEC &&
           fit.startSec <= fit.tSec - LATE_FIT_MIN_BEFORE_SEC &&
           fit.rmsPx <= LATE_FIT_RMS_FRAC * limitPx;
-        if (state.armed || lateFit) {
+        // Not flying up lately: no throw to report, and nothing consumed, so the next throw can arm.
+        const flying = tNowSec - track.lastRisingSec <= this.maxSinceRisingSec;
+        if ((state.armed || lateFit) && flying) {
           state.armed = false;
           state.lostArmedSec = Number.NEGATIVE_INFINITY;
           state.rearmOk = false;

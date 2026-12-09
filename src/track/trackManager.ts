@@ -283,6 +283,8 @@ export interface Track {
   readonly missedRounds: number;
   /** Seconds since the last matched detection: a large value means the position is only a prediction. */
   readonly coastSec: number;
+  /** Last frame time the filter's velocity was clearly upward (a throw in flight); negative infinity if never. */
+  readonly lastRisingSec: number;
   /** Filtered positions at the last frames. */
   readonly trail: readonly TrailPoint[];
   /** The ball's size in the frame: a running average of its matched boxes' longer side. */
@@ -1278,6 +1280,7 @@ function toView(t: InternalTrack, nowSec: number): Track {
     vxPxPerS: s.vxPxPerS,
     vyPxPerS: s.vyPxPerS,
     coastSec: Math.max(0, nowSec - Math.max(t.lastHitSec, t.lastBlobSec)),
+    lastRisingSec: t.lastRisingSec,
     color: t.color.signature,
     sinceRestart: t.sinceRestart,
     hits: t.hits,

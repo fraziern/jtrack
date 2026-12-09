@@ -11,6 +11,7 @@ import {
   ballClassIds,
   isBallClass,
   modelUrl,
+  trialModels,
   type DetectorModel,
 } from '../detect/models';
 import { WorkerDetector } from '../detect/workerDetector';
@@ -46,7 +47,10 @@ const el = {
   video: byId('video', HTMLVideoElement),
 };
 
-const models = detectorModels;
+// `?trialmodels` benchmarks the fine-tuned models in fixtures-private/models/ (a retrain not yet published).
+const models = new URLSearchParams(location.search).has('trialmodels')
+  ? trialModels(detectorModels)
+  : detectorModels;
 const modelBoxes = new Map<string, HTMLInputElement>();
 for (const model of models) {
   const label = document.createElement('label');

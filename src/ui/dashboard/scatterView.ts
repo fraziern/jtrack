@@ -1,14 +1,14 @@
 /**
  * Every peak of the round on a dimmed still, colored by when it happened (SPEC 5.8), or, with the
- * switch on Trails, every counted throw's arc in its hand's color (SPEC 8.1). The data stays in
+ * switch on Trails, every counted throw's arc in the color of its direction (SPEC 8.1). The data stays in
  * unmirrored video pixels; mirroring is one transform on the drawn group.
  */
 import { formatClock } from '../../game/drill';
 import type { RoundThrow } from '../../game/roundLog';
 import type { TargetPair } from '../../game/targets';
-import type { Arc, Hand } from '../../game/throwArcs';
+import { screenDirection, type Arc, type ArcDirection } from '../../game/throwArcs';
 import { screenSide } from '../statsPanel';
-import { handColors } from '../throwArcs';
+import { directionColors } from '../throwArcs';
 import {
   arcPathD,
   arcPointsInFrame,
@@ -38,7 +38,10 @@ export const offsetText = (t: RoundThrow): string =>
   `${Math.abs(t.upRadii).toFixed(1)} ${t.upRadii >= 0 ? 'high' : 'low'}, ` +
   `${Math.abs(t.outRadii).toFixed(1)} ${t.outRadii >= 0 ? 'wide' : 'narrow'} (radii)`;
 
-const handLabels: Record<Hand, string> = { left: 'left hand', right: 'right hand' };
+const directionLabels: Record<ArcDirection, string> = {
+  ltr: 'left to right',
+  rtl: 'right to left',
+};
 
 function plot(data: ScatterData, view: ScatterView): SVGSVGElement {
   const { frame, targets, mirrored } = data;
@@ -56,7 +59,7 @@ function plot(data: ScatterData, view: ScatterView): SVGSVGElement {
     class: 'dash-scatter',
     role: 'img',
     'aria-label': trails
-      ? 'The path of every counted throw on the picture, one color for each hand'
+      ? 'The path of every counted throw on the picture, one color for each direction it travels'
       : 'Throw peaks on the picture, lighter early in the round and darker later',
   });
   const group = svgEl(
@@ -78,11 +81,15 @@ function plot(data: ScatterData, view: ScatterView): SVGSVGElement {
     for (const arc of data.arcs) {
       const path = svgEl('path', {
         d: arcPathD(arc.points),
-        stroke: handColors[arc.hand],
+        stroke: directionColors[screenDirection(arc.direction, mirrored)],
         class: 'dash-arc',
       });
       path.append(
-        svgEl('title', {}, `${formatClock(Math.floor(arc.peak.tSec))} · ${handLabels[arc.hand]}`),
+        svgEl(
+          'title',
+          {},
+          `${formatClock(Math.floor(arc.peak.tSec))} · ${directionLabels[screenDirection(arc.direction, mirrored)]}`,
+        ),
       );
       group.append(path);
     }
@@ -117,14 +124,14 @@ function plot(data: ScatterData, view: ScatterView): SVGSVGElement {
   return svg;
 }
 
-/** The legend under the title: the time ramp for the peaks, the two hand colors for the trails. */
+/** The legend under the title: the time ramp for the peaks, the two direction colors for the trails. */
 function legendFor(data: ScatterData, view: ScatterView): HTMLElement {
   const legend = el('div', undefined, 'dash-time-legend mono');
   if (view === 'trails') {
-    for (const hand of ['left', 'right'] as const) {
-      const swatch = el('i', undefined, 'dash-hand-swatch');
-      swatch.style.background = handColors[hand];
-      legend.append(swatch, el('span', handLabels[hand]));
+    for (const direction of ['ltr', 'rtl'] as const) {
+      const swatch = el('i', undefined, 'dash-direction-swatch');
+      swatch.style.background = directionColors[direction];
+      legend.append(swatch, el('span', directionLabels[direction]));
     }
     return legend;
   }

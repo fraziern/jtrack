@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../../test/synth/cascade';
 import type { Peak } from '../track/peakDetector';
 import type { TrailPoint } from '../track/trackManager';
-import { ArcStore, buildArc, handOfStartSide, type Arc } from './throwArcs';
+import { ArcStore, buildArc, screenDirection, type Arc } from './throwArcs';
 
 const g = 2400;
 const fps = 60;
 const sizePx = 50;
-const centerXPx = 960;
 
 /**
  * One throw: at rest in a hand until `launchSec`, then a parabola from (x0, y0) with its apex
@@ -57,7 +56,7 @@ function throwTrail(
   return { trail, peak };
 }
 
-const options = { centerXPx, ballSizePx: sizePx };
+const options = { ballSizePx: sizePx };
 
 describe('buildArc', () => {
   it('runs from the launch to the mirror of it about the apex, along the real path', () => {
@@ -87,20 +86,24 @@ describe('buildArc', () => {
     expect(arc?.points).toHaveLength(24);
   });
 
-  it('knows the hand from the start side, whatever the mirror', () => {
-    expect(handOfStartSide('left')).toBe('right');
-    expect(handOfStartSide('right')).toBe('left');
-    const a = throwTrail({ x0: 700, vxPxPerS: 100 });
-    const b = throwTrail({ x0: 1200, vxPxPerS: -100 });
-    expect(buildArc(a.peak, a.trail, g, options)?.hand).toBe('right');
-    expect(buildArc(b.peak, b.trail, g, options)?.hand).toBe('left');
+  it('is left to right when the ball moves right, right to left when it moves left', () => {
+    const right = throwTrail({ x0: 700, vxPxPerS: 300 });
+    const left = throwTrail({ x0: 1200, vxPxPerS: -300 });
+    expect(buildArc(right.peak, right.trail, g, options)?.direction).toBe('ltr');
+    expect(buildArc(left.peak, left.trail, g, options)?.direction).toBe('rtl');
   });
 
-  it('is the hand it starts on, not the side it peaks on (a cascade throw crosses over)', () => {
-    // Starts at x 800 (left of 960) and peaks at x 1040 (right of it).
-    const { trail, peak } = throwTrail({ x0: 800, vxPxPerS: 600, apexAfterSec: 0.4 });
-    expect(peak.xPx).toBeGreaterThan(centerXPx);
-    expect(buildArc(peak, trail, g, options)?.hand).toBe('right');
+  it('goes by the way it travels, not by which side of the picture it is on', () => {
+    // On the right of the picture, but moving left.
+    const { trail, peak } = throwTrail({ x0: 1500, vxPxPerS: -400 });
+    expect(buildArc(peak, trail, g, options)?.direction).toBe('rtl');
+  });
+
+  it('flips the direction for a mirrored display', () => {
+    expect(screenDirection('ltr', false)).toBe('ltr');
+    expect(screenDirection('ltr', true)).toBe('rtl');
+    expect(screenDirection('rtl', true)).toBe('ltr');
+    expect(screenDirection('rtl', false)).toBe('rtl');
   });
 
   it('refuses a ball not seen rising, too few points, and bad gravity', () => {
@@ -134,7 +137,7 @@ function arcOf(tSec: number): Arc {
   };
   return {
     peak,
-    hand: 'left',
+    direction: 'ltr',
     points: [{ xPx: 0, yPx: 0 }],
     startSec: tSec - 0.3,
     endSec: tSec + 0.3,

@@ -75,8 +75,8 @@ export function demoRound(mirrored: boolean): DashboardData {
     left: sideSummary('left'),
     right: sideSummary('right'),
   };
-  // The trails view: each throw is a parabola from a hand to the other side, up to a peak near its
-  // target, so the switch has something to show.
+  // The trails view: each throw is a parabola from a hand up to a peak near its target, so the
+  // switch has something to show.
   const gPxPerS2 = 2400;
   const arcs: Arc[] = throws.map((t) => {
     const apexX = (t.side === 'left' ? 400 : 880) + noise() * 30;
@@ -97,10 +97,9 @@ export function demoRound(mirrored: boolean): DashboardData {
       rmsPx: 1,
       samples: 10,
     };
-    // The side the arc starts on is the hand: left of the picture is the juggler's right hand.
     return {
       peak,
-      hand: (points[0]?.xPx ?? 0) < 640 ? 'right' : 'left',
+      direction: vx >= 0 ? 'ltr' : 'rtl',
       points,
       startSec: t.tSec - halfSec,
       endSec: t.tSec + halfSec,

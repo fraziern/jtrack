@@ -1373,13 +1373,10 @@ function autoCorrectTargets(tSec: number): void {
  * dashboard shows them; `counted` is whether the peak is a hit or a miss, and auto-correct can
  * score it again.
  */
-function keepArc(peak: Peak, pair: TargetPair, counted: boolean): void {
+function keepArc(peak: Peak, counted: boolean): void {
   const track = tracker.tracks.find((t) => t.id === peak.trackId);
   if (track === undefined) return;
-  const arc = buildArc(peak, track.trail, tracker.gravityPxPerS2, {
-    centerXPx: (pair.left.xPx + pair.right.xPx) / 2,
-    ballSizePx: track.sizePx,
-  });
+  const arc = buildArc(peak, track.trail, tracker.gravityPxPerS2, { ballSizePx: track.sizePx });
   if (arc !== null) arcStore.add(arc, counted);
 }
 
@@ -1422,7 +1419,7 @@ function scorePeaks(tSec: number): { tSec: number }[] {
       continue;
     }
     const result = evaluatePeak(peak, pair);
-    keepArc(peak, pair, result !== null);
+    keepArc(peak, result !== null);
     peakCounts[outcomeOf(result)]++;
     const record = trackLog.peak(peak, outcomeOf(result), loggedTarget(result));
     // The metronome rewards the throw rate, not the beat (SPEC 5.10): the tempo of the last few

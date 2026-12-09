@@ -1,17 +1,20 @@
-import type { FadingArc, Hand } from '../game/throwArcs';
+import { screenDirection, type ArcDirection, type FadingArc } from '../game/throwArcs';
 import { smoothPath } from '../game/trailShape';
 import type { OverlayView } from './videoCanvas';
 
-/** One color for each of the juggler's hands, chosen to stay clear of the ball and result colors. */
-export const handColors: Record<Hand, string> = {
-  left: '#22d3ee', // cyan
-  right: '#fb923c', // orange
+/**
+ * One color for each way an arc travels across the picture as the player sees it, chosen to stay
+ * clear of the ball and result colors: left to right is cyan, right to left orange.
+ */
+export const directionColors: Record<ArcDirection, string> = {
+  ltr: '#22d3ee', // cyan
+  rtl: '#fb923c', // orange
 };
 
 /**
- * Draws the visible trails (SPEC 8.1): each recent arc as one thin smooth curve in its hand's color
- * over a darker line so it reads on any background, fading as it ages. A VideoCanvas overlay in
- * unmirrored video pixels; the canvas clips whatever lies above the frame.
+ * Draws the visible trails (SPEC 8.1): each recent arc as one thin smooth curve in the color of its
+ * direction, over a darker line so it reads on any background, fading as it ages. A VideoCanvas
+ * overlay in unmirrored video pixels; the canvas clips whatever lies above the frame.
  */
 export function drawThrowArcs(
   ctx: CanvasRenderingContext2D,
@@ -34,7 +37,7 @@ export function drawThrowArcs(
     ctx.lineWidth = widthPx + 2;
     ctx.stroke();
     ctx.globalAlpha = 0.8 * alpha;
-    ctx.strokeStyle = handColors[arc.hand];
+    ctx.strokeStyle = directionColors[screenDirection(arc.direction, view.mirrored)];
     ctx.lineWidth = widthPx;
     ctx.stroke();
   }

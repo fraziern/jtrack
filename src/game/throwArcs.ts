@@ -11,20 +11,28 @@
  */
 import type { Peak } from '../track/peakDetector';
 import type { TrailPoint } from '../track/trackManager';
-import type { Side } from './hits';
 import type { Pt } from './trailShape';
-
-/** The juggler's own hand. */
-export type Hand = 'left' | 'right';
 
 /** Points along an arc: enough for a smooth curve. */
 const arcPointCount = 24;
 
+/** Which way an arc travels from the throw to the catch: left to right or right to left. */
+export type ArcDirection = 'ltr' | 'rtl';
+
+/**
+ * The direction as the player sees it. The arcs are in unmirrored video pixels; a mirrored display
+ * flips them, so an arc that goes left to right in the video goes right to left on the screen.
+ */
+export function screenDirection(direction: ArcDirection, mirrored: boolean): ArcDirection {
+  if (!mirrored) return direction;
+  return direction === 'ltr' ? 'rtl' : 'ltr';
+}
+
 export interface Arc {
   /** The peak the arc belongs to, to score it again (auto-correct). */
   peak: Peak;
-  /** The hand that threw it: the side of the center line the arc starts on. */
-  hand: Hand;
+  /** Which way it travels, launch to catch, in video space (`screenDirection` for the display). */
+  direction: ArcDirection;
   /** Launch to catch, oldest first. */
   points: Pt[];
   startSec: number;
@@ -32,22 +40,12 @@ export interface Arc {
 }
 
 export interface ArcOptions {
-  /** x of the center line, halfway between the two targets. */
-  centerXPx: number;
   /** The ball's size, which scales how far from the parabola a point may be. */
   ballSizePx: number;
   /** Fewest tracked points on the parabola for an arc. Default 4, like the peak fit. */
   minSamples?: number;
   /** A point is on the parabola when it is within this many ball sizes of it. Default 0.2. */
   toleranceFrac?: number;
-}
-
-/**
- * The juggler's hand for a start on `side` of the center line in video space. The camera faces the
- * juggler, so the left of the picture is their right hand, whatever the display's mirror setting.
- */
-export function handOfStartSide(side: Side): Hand {
-  return side === 'left' ? 'right' : 'left';
 }
 
 /**
@@ -109,8 +107,9 @@ export function buildArc(
   for (let k = 0; k < arcPointCount; k++) {
     points.push(at(startSec + ((endSec - startSec) * k) / (arcPointCount - 1)));
   }
-  const side: Side = (points[0]?.xPx ?? peak.xPx) < options.centerXPx ? 'left' : 'right';
-  return { peak, hand: handOfStartSide(side), points, startSec, endSec };
+  // Straight up and down is a tie: it counts as left to right.
+  const direction: ArcDirection = vxPxPerS >= 0 ? 'ltr' : 'rtl';
+  return { peak, direction, points, startSec, endSec };
 }
 
 /** How long an arc stays on screen after the ball is caught, fading, seconds. */

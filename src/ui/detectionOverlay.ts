@@ -5,12 +5,15 @@ import { inZone } from '../game/trackingZone';
 import type { OverlayView } from './videoCanvas';
 
 /** Box colors for the ball colors a fine-tuned model names (as in the labeler). */
-const ballColorCss = {
+const ballColorCss: Readonly<Record<string, string>> = {
   red: '#ff4d4d',
   green: '#4dff6a',
   blue: '#4da3ff',
   unknown: '#ffffff',
-} as const;
+  purple: '#c07dff',
+  white: '#f2f2f2',
+  lightblue: '#5ef2ff',
+};
 const genericBallCss = '#39ff14';
 const otherClassCss = '#ffb020';
 /** Opacity of a box the tracker ignores for being outside the tracking zone. */
@@ -20,7 +23,7 @@ const ignoredAlpha = 0.25;
 export function detectionColor(model: DetectorModel | null, classId: number): string {
   if (model === null) return otherClassCss;
   const color = ballColorOf(model, classId);
-  if (color !== null) return ballColorCss[color];
+  if (color !== null) return ballColorCss[color] ?? genericBallCss;
   return isBallClass(model, classId) ? genericBallCss : otherClassCss;
 }
 

@@ -15,6 +15,7 @@
  * `dormantGatePx` of it, plus 900 px/s of the time it was unseen, up to 0.4 s (it may have been thrown). Association is the Hungarian algorithm on the distance between each
  * detection and the track's position at the detection's time, gated by `gatePx`.
  */
+import { identityClassIds } from '../detect/ballClasses';
 import type { Detection } from '../detect/types';
 import { assign } from './hungarian';
 import { ColorLearner, hueDistanceDeg } from './color';
@@ -1311,7 +1312,7 @@ export function trackerOptionsForFrame(heightPx: number): TrackManagerOptions {
     heldSpeedPxPerS: 150 * s,
     minBirthScore: 0.7,
     colorAssociation: false, // measured worse on G3 (SPEC 2.6)
-    identityClasses: [0, 1, 2], // the ball-color model's red, green, blue; COCO's ball (32) is not one
+    identityClasses: identityClassIds, // every color the ball model names but unknown (SPEC 7.3); COCO's ball (32) is not one
     parkSec: 5,
     classGate: true, // measured live 2026-12-03: A1 100/100%, A2 99.3% (94.9% off), G3 99.1% (94.1% off) (SPEC 2.6)
     learnGravity: true,

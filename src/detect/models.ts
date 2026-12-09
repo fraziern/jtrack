@@ -1,4 +1,7 @@
+import { ballColorNames } from './ballClasses';
 import { cocoClass } from './types';
+
+export { ballColorNames };
 
 /**
  * What a model's class ids mean: COCO (pretrained, balls are class 32 'sports ball') or our
@@ -18,13 +21,6 @@ export interface DetectorModel {
   /** Folder of the .onnx file under the base URL; 'models' (public/models/) if unset. */
   dir?: string;
 }
-
-/**
- * Class order of the fine-tuned ball models (training/train.py writes it to ball-<S>.json).
- * SPEC 7.3: make this follow the model's names (src/labeler/ballClasses.json adds purple,
- * white, lightblue) before a model with more classes ships; until then ids 4+ aren't balls.
- */
-export const ballColorNames = ['red', 'green', 'blue', 'unknown'] as const;
 
 /**
  * The models the app offers, all served from public/models/: the fine-tuned ball-color models
@@ -104,9 +100,6 @@ export function isBallClass(model: DetectorModel, classId: number): boolean {
 }
 
 /** The ball color a ball model names, or null (COCO models, unknown ids). */
-export function ballColorOf(
-  model: DetectorModel,
-  classId: number,
-): (typeof ballColorNames)[number] | null {
+export function ballColorOf(model: DetectorModel, classId: number): string | null {
   return model.classes === 'ballColors' ? (ballColorNames[classId] ?? null) : null;
 }

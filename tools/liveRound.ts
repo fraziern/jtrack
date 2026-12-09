@@ -6,7 +6,7 @@
  *   npm run live:round -- <clip.mp4> [more clips] [--runs 3] [--practice 15] [--score]
  *                         [--round [--sec 30]] [--settings file.json] [--url http://localhost:5173]
  *                         [--warmup 6] [--eval peaks|detections|both] [--rate 0.25] [--trial]
- *                         [--color-search] [--opts '{"fullBirthBoost":0.15}']
+ *                         [--color-search] [--opts '{"fullBirthBoost":0.15}'] [--balls N]
  *
  * Default (a full-clip log, e.g. to measure peak and ball recall on a labeled clip): the clip plays
  * in Practice mode for `--practice` seconds (default 15), the script clicks Suggest targets (it
@@ -24,6 +24,7 @@
  *   instead of the published ones; the log's meta says which ran, and the eval prints it.
  * - `--opts <json>` sets the app's dev tracker options (`?opts=`), to compare a setting on a clip.
  * - `--color-search` seeds the Color search setting on (it is off by default, SPEC 3.9).
+ * - The app's Balls setting is the clip name's `4b` (3 for older clips); `--balls N` overrides it.
  * - `--rate 0.25` plays the full pass slower (not the practice), so the detector, which skips
  *   frames when the clip runs at full speed, sees nearly every frame: use it for detection recall.
  *   The tracker then runs under easier conditions than live, so do not use it for peak scores.
@@ -35,6 +36,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { ballCountOfClip } from '../src/labeler/labelCheck.ts';
 
 const argv = process.argv.slice(2).filter((a) => a !== '--');
 const clips: string[] = [];
@@ -178,6 +180,8 @@ for (const clip of clips) {
         failed++;
       }
     };
+    // The ball count is the clip name's `4b` (3 for older clips), or --balls.
+    settings.ballCount = opt.has('balls') ? Number(opt.get('balls')) : ballCountOfClip(clip);
     await seedSettings(JSON.stringify(settings));
     const info = await openAndPlay(clip, useSuggest || roundMode ? 1 : rate);
     if (info === null) {

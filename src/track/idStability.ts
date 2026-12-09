@@ -20,6 +20,7 @@
  * detector misses for long is not scored. The result is a proxy, good for comparing runs of the
  * tracker on one clip, not an absolute truth.
  */
+import { ballColorNames, identityClassIds } from '../detect/ballClasses';
 import type { LogRecord, TrackLogMeta } from './trackLog';
 
 export interface TrackLogFile {
@@ -309,11 +310,15 @@ export interface LabelFile {
 }
 
 /**
- * The model's color class ids (`ballColorNames`): the labels are given in the same terms.
- * Other labeled balls (unknown, and since SPEC 7.0 purple, white, lightblue) map to 3 below;
- * SPEC 7.3 extends this with the model's classes.
+ * The model's color class ids (`ballColorNames`): the labels are given in the same terms. A
+ * labeled `unknown` ball (an unlit LED ball) has no identity and is left out.
  */
-const labelClassIds: Record<string, number> = { red: 0, green: 1, blue: 2 };
+const labelClassIds: Readonly<Record<string, number>> = Object.fromEntries(
+  identityClassIds.flatMap((id) => {
+    const name = ballColorNames[id];
+    return name === undefined ? [] : [[name, id] as const];
+  }),
+);
 
 /**
  * The log with its detector results replaced by the labeled frames, so `evaluateIdStability`

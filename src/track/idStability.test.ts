@@ -204,13 +204,20 @@ describe('evaluateIdStability', () => {
       expect(outside.records.filter((r) => r.k === 'd')).toHaveLength(0);
     });
 
-    it('leaves out balls whose label is not a color class', () => {
+    it('gives every color its class id and leaves out unknown (an unlit LED ball)', () => {
       const log = twoBalls(60, (_, b) => b + 1);
+      const box = (ball: string): LabelFile['frames'][number]['boxes'][number] => ({
+        ball,
+        x1: 0,
+        y1: 0,
+        x2: 9,
+        y2: 9,
+      });
       const labels: LabelFile = {
-        frames: [{ tSec: 0, boxes: [{ ball: 'white', x1: 0, y1: 0, x2: 9, y2: 9 }] }],
+        frames: [{ tSec: 0, boxes: ['red', 'unknown', 'purple', 'white', 'lightblue'].map(box) }],
       };
       const d = withLabelsAsDetections(log, labels).records.find((r) => r.k === 'd');
-      expect(d).toMatchObject({ boxes: [], cls: [] });
+      expect(d).toMatchObject({ cls: [0, 4, 5, 6] });
     });
   });
 

@@ -3,6 +3,7 @@
  * track log, `d` records). Pure; the CLI is evalDetections.ts. Same rules as training/evaluate.py:
  * IoU >= 0.5, one box per ball whatever its class; color is scored separately.
  */
+import { ballColorNames, identityClassIds } from '../src/detect/ballClasses.ts';
 
 export interface LabeledBox {
   ball: string;
@@ -19,11 +20,17 @@ export interface LoggedDetection {
   tSec: number;
   /** [x1, y1, x2, y2, score, ...] as the track log stores them. */
   boxes: number[][];
-  /** The model's color class per box (0 red, 1 green, 2 blue, 3 unknown), when it has one. */
+  /** The model's color class per box (0 red, 1 green, 2 blue, 3 unknown, 4 purple, ...), when it has one. */
   cls?: number[];
 }
 
-const colorIds: Record<string, number> = { red: 0, green: 1, blue: 2 };
+/** A labeled ball's color class id: every identity color of the shared class list (not unknown). */
+const colorIds: Readonly<Record<string, number>> = Object.fromEntries(
+  identityClassIds.flatMap((id) => {
+    const name = ballColorNames[id];
+    return name === undefined ? [] : [[name, id] as const];
+  }),
+);
 
 export const minIou = 0.5;
 

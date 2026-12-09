@@ -63,18 +63,25 @@ describe('models', () => {
     expect(ballClassIds(ball)).toBeNull();
     expect(isBallClass(coco, 32)).toBe(true);
     expect(isBallClass(coco, 0)).toBe(false);
-    expect([0, 1, 2, 3, 4].map((id) => isBallClass(ball, id))).toEqual([
+    // every class of the shared list is a ball (SPEC 7.3); an id past the list is not
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((id) => isBallClass(ball, id))).toEqual([
+      true,
+      true,
+      true,
       true,
       true,
       true,
       true,
       false,
     ]);
-    expect([0, 1, 2, 3, 4].map((id) => ballColorOf(ball, id))).toEqual([
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((id) => ballColorOf(ball, id))).toEqual([
       'red',
       'green',
       'blue',
       'unknown',
+      'purple',
+      'white',
+      'lightblue',
       null,
     ]);
     expect(ballColorOf(coco, 32)).toBeNull();

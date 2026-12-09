@@ -3,7 +3,7 @@
  * options, then scores the peaks against the hand-marked ground truth (as `eval:peaks` does for
  * the live peaks). Compare options on the same live session, color-search blobs included.
  *
- *   TRACK_OPTS='{"confirmHits":2}' npx vite-node tools/replayPeaks.ts -- <track-log.json>
+ *   TRACK_OPTS='{"confirmHits":2}' PEAK_OPTS='{"minSamples":4}' npx vite-node tools/replayPeaks.ts -- <track-log.json>
  *
  * Limit: a blob goes to the track ID it had live, so once the replay's IDs differ, later blobs may
  * land on another ball's track (see `replayGate.ts`).
@@ -37,7 +37,10 @@ const mgr = new TrackManager({
   ...trackerOptionsForFrame(H),
   ...(JSON.parse(process.env.TRACK_OPTS ?? '{}') as object),
 });
-const detector = new PeakDetector(peakOptionsForFrame(H));
+const detector = new PeakDetector({
+  ...peakOptionsForFrame(H),
+  ...(JSON.parse(process.env.PEAK_OPTS ?? '{}') as object),
+});
 const found: { tSec: number; xPx: number; yPx: number; outcome: string }[] = [];
 const sizes: number[] = [];
 /** The live tracks (id, x, y) of the latest frame record: where a blob's live track was. */

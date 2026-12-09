@@ -132,6 +132,20 @@ describe('PeakDetector: one flight', () => {
     expect((peak?.detectedSec ?? 0) - (peak?.tSec ?? 0)).toBeGreaterThanOrEqual(0);
   });
 
+  it('reports the apex of a ball first seen only 0.1 s before it (the app default needs 4 points)', () => {
+    // A track confirmed late in the throw: its trail starts at t = 0.33 s, the apex is at 0.42 s.
+    const detector = new PeakDetector(peakOptionsForFrame(720));
+    const trail: TrailPoint[] = [];
+    const peaks: Peak[] = [];
+    for (let i = 20; i < 40; i++) {
+      const t = i / fps;
+      trail.push({ tSec: t, ...flight(t), ...(i === 20 ? { gap: true } : {}) });
+      peaks.push(...detector.update(t, [track(1, [...trail])], gPxPerS2));
+    }
+    expect(peaks).toHaveLength(1);
+    expect(peaks[0]?.tSec).toBeCloseTo(0.42, 1);
+  });
+
   it('is within a ball radius with 2 px of noise, and never reports twice', () => {
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       const peaks = runFlight(2, seed);

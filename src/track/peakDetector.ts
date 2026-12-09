@@ -163,7 +163,9 @@ interface TrackState {
 /** Options for a frame of the given height: the pixel residual limit scales with it. */
 export function peakOptionsForFrame(heightPx: number): PeakDetectorOptions {
   if (!(heightPx > 0)) throw new RangeError('heightPx must be positive');
-  return { maxRmsPx: (4 * heightPx) / 720 };
+  // minSamples 4: a ball picked up in flight (the first throws of a pattern, a track just confirmed)
+  // is fitted from its first few points; measured on the 4-ball clips (SPEC 7.3): 97.3% -> 100% of marks.
+  return { maxRmsPx: (4 * heightPx) / 720, minSamples: 4 };
 }
 
 export class PeakDetector {

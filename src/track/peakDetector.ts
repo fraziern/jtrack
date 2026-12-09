@@ -63,8 +63,8 @@ export interface PeakDetectorOptions {
   /** A track reports at most one peak per this many seconds (a throw takes much longer). Default 0.3 s. */
   minPeakGapSec?: number;
   /**
-   * A peak needs the track's velocity to have been clearly upward within this long before the frame
-   * that reports it (`Track.lastRisingSec`). A ball carried up into the hand and held, or a catch
+   * A peak needs the track's velocity to have been clearly upward within this long before its apex
+   * (`Track.lastRisingSec`; the apex time, not the time of the report, so a late fit is not refused). A ball carried up into the hand and held, or a catch
    * and re-throw junction, fits a small parabola with a low "apex" but was not flying up; reported,
    * it also blocks the real apex of the next throw through `minPeakGapSec`. Default 0.45 s.
    */
@@ -272,7 +272,8 @@ export class PeakDetector {
           fit.startSec <= fit.tSec - LATE_FIT_MIN_BEFORE_SEC &&
           fit.rmsPx <= LATE_FIT_RMS_FRAC * limitPx;
         // Not flying up lately: no throw to report, and nothing consumed, so the next throw can arm.
-        const flying = tNowSec - track.lastRisingSec <= this.maxSinceRisingSec;
+        // Measured at the apex, not at the report: how late the fit arrives is not the ball's doing.
+        const flying = fit.tSec - track.lastRisingSec <= this.maxSinceRisingSec;
         if ((state.armed || lateFit) && flying) {
           state.armed = false;
           state.lostArmedSec = Number.NEGATIVE_INFINITY;

@@ -285,6 +285,26 @@ describe('TrackManager: a slow ball at the top of a throw (SPEC 7.3)', () => {
   });
 });
 
+describe('TrackManager: lastRisingSec', () => {
+  it('is stamped while a ball flies up, and stays at negative infinity for a carried ball', () => {
+    const rising = new TrackManager();
+    let t = 0;
+    for (; t < 0.4; t += 1 / 60) {
+      rising.advance(t);
+      rising.ingest(t, [det(300, 800 - 1200 * t + 1200 * t * t)]);
+    }
+    const flyer = rising.tracks[0];
+    expect(flyer?.lastRisingSec).toBeGreaterThan(0.2);
+    expect(flyer?.lastRisingSec).toBeLessThanOrEqual(t);
+    const carried = new TrackManager();
+    for (let i = 0; i < 30; i++) {
+      carried.advance(i / 60);
+      carried.ingest(i / 60, [det(300, 500)]); // at rest in a hand
+    }
+    expect(carried.tracks[0]?.lastRisingSec).toBe(Number.NEGATIVE_INFINITY);
+  });
+});
+
 describe('TrackManager: expected ball count (SPEC 7.1)', () => {
   /** Two confirmed balls, then one round with a lone weak box far from both. */
   function weakBoxAfterTwoBalls(opts: ConstructorParameters<typeof TrackManager>[0]): number {

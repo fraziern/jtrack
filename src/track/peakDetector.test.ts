@@ -429,6 +429,29 @@ describe('PeakDetector: one flight', () => {
     expect(peaks).toHaveLength(0);
   });
 
+  it('measures how long ago the ball rose at the apex, not at the report: a late fit is kept', () => {
+    // The ball was last seen rising 0.44 s before its apex (a restart zeroed the velocity). The fit
+    // reports a frame after the apex, so the last rise is more than 0.45 s before the report but
+    // 0.44 s before the apex: kept.
+    const run = (risingBeforeApexSec: number): number => {
+      const detector = new PeakDetector();
+      const trail: TrailPoint[] = [];
+      let n = 0;
+      for (let i = 0; i < 50; i++) {
+        const t = i / fps;
+        trail.push({ tSec: t, ...flight(t), ...(i === 0 ? { gap: true } : {}) });
+        n += detector.update(
+          t,
+          [track(1, [...trail], 'active', 0, 0.42 - risingBeforeApexSec)],
+          gPxPerS2,
+        ).length;
+      }
+      return n;
+    };
+    expect(run(0.44)).toBe(1); // inside maxSinceRisingSec (0.45 s) at the apex
+    expect(run(0.5)).toBe(0); // beyond it
+  });
+
   it('a refused peak does not block the next real one (minPeakGapSec)', () => {
     const detector = new PeakDetector();
     const peaks: Peak[] = [];

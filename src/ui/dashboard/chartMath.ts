@@ -1,5 +1,6 @@
 /** The dashboard charts' pure helpers (SPEC 5.8): colors, the scatter crop and axis ranges. */
 import type { TargetPair } from '../../game/targets';
+import { smoothPath } from '../../game/trailShape';
 
 /** Early to late: pale yellow to deep purple, getting steadily darker. */
 const timeStops: readonly (readonly [number, number, number])[] = [
@@ -104,4 +105,26 @@ export function timeTicks(endSec: number, maxTicks = 8): number[] {
   const ticks: number[] = [];
   for (let t = 0; t <= endSec + 1e-6; t += step) ticks.push(t);
   return ticks;
+}
+
+/**
+ * An SVG path through an arc's points, smoothed (SPEC 8.1). The points are in video pixels and may
+ * lie above or below the frame: the dashboard's viewBox clips them.
+ */
+export function arcPathD(points: readonly { xPx: number; yPx: number }[]): string {
+  const smooth = smoothPath(points, 3);
+  return smooth
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.xPx.toFixed(1)} ${p.yPx.toFixed(1)}`)
+    .join(' ');
+}
+
+/** The points of the arcs that lie inside the frame, for choosing what part of it to show. */
+export function arcPointsInFrame(
+  arcs: readonly { points: readonly { xPx: number; yPx: number }[] }[],
+  widthPx: number,
+  heightPx: number,
+): { xPx: number; yPx: number }[] {
+  return arcs.flatMap((a) =>
+    a.points.filter((p) => p.xPx >= 0 && p.xPx <= widthPx && p.yPx >= 0 && p.yPx <= heightPx),
+  );
 }

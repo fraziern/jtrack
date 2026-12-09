@@ -399,6 +399,57 @@ body {
   gap: 8px;
 }
 
+.dash-peaks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dash-peaks-head h3 {
+  margin: 0;
+}
+
+/* Peaks | Trails: the same picture, a dot for each peak or the arc of each throw. */
+.dash-switch {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.dash-switch button {
+  border: 0;
+  border-radius: 0;
+  padding: 4px 12px;
+  font-size: var(--text-s);
+}
+
+.dash-switch button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.dash-hand-swatch {
+  width: 22px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.dash-arc {
+  fill: none;
+  stroke-width: 2;
+  stroke-opacity: 0.7;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dash-arc:hover {
+  stroke-opacity: 1;
+  stroke-width: 3.5;
+}
+
 .dash-time-legend {
   display: flex;
   align-items: center;

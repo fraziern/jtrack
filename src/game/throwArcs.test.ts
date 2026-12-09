@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../../test/synth/cascade';
 import type { Peak } from '../track/peakDetector';
 import type { TrailPoint } from '../track/trackManager';
-import { ArcStore, buildArc, handOfStartSide, type Arc } from './persistentArcs';
+import { ArcStore, buildArc, handOfStartSide, type Arc } from './throwArcs';
 
 const g = 2400;
 const fps = 60;
@@ -147,10 +147,29 @@ describe('ArcStore', () => {
     store.add(arcOf(1), true);
     store.add(arcOf(2), false); // a low pass
     store.add(arcOf(3), true);
-    expect(store.visible().map((a) => a.peak.tSec)).toEqual([1, 3]);
+    expect(store.visible(3.1).map((f) => f.arc.peak.tSec)).toEqual([1, 3]);
+    expect(store.counted().map((a) => a.peak.tSec)).toEqual([1, 3]);
     store.clear();
-    expect(store.visible()).toEqual([]);
+    expect(store.visible(10)).toEqual([]);
     expect(store.size).toBe(0);
+  });
+
+  it('is fully visible in flight, then fades out over the fade time after the catch', () => {
+    const store = new ArcStore();
+    store.add(arcOf(10), true); // the ball is caught at 10.3
+    expect(store.visible(10.1)[0]?.alpha).toBe(1);
+    expect(store.visible(10.3)[0]?.alpha).toBe(1);
+    expect(store.visible(12.3, 4)[0]?.alpha).toBeCloseTo(0.5, 9);
+    expect(store.visible(14.3, 4)).toEqual([]);
+    expect(store.visible(20, 4)).toEqual([]);
+    // Fading never touches the round's record: the dashboard still has it.
+    expect(store.counted()).toHaveLength(1);
+  });
+
+  it('does not show an arc from a later time (a clip that looped)', () => {
+    const store = new ArcStore();
+    store.add(arcOf(30), true);
+    expect(store.visible(2)).toEqual([]);
   });
 
   it('adds or removes an arc when the throw is scored again', () => {
@@ -161,16 +180,16 @@ describe('ArcStore', () => {
     store.add(counted, true);
     store.setCounted(low.peak, true); // the targets moved: now a miss
     store.setCounted(counted.peak, false); // ... and this one is now low
-    expect(store.visible().map((a) => a.peak.tSec)).toEqual([1]);
+    expect(store.counted().map((a) => a.peak.tSec)).toEqual([1]);
     store.setCounted(arcOf(9).peak, true); // an unknown peak changes nothing
-    expect(store.visible()).toHaveLength(1);
+    expect(store.counted()).toHaveLength(1);
   });
 
-  it('keeps the newest maxArcs counted arcs and bounds its memory', () => {
+  it('keeps the newest maxArcs arcs and bounds its memory', () => {
     const store = new ArcStore(3);
     for (let i = 1; i <= 20; i++) store.add(arcOf(i), true);
-    expect(store.visible().map((a) => a.peak.tSec)).toEqual([18, 19, 20]);
-    expect(store.size).toBeLessThanOrEqual(6);
+    expect(store.counted().map((a) => a.peak.tSec)).toEqual([18, 19, 20]);
+    expect(store.size).toBe(3);
     expect(() => new ArcStore(0)).toThrow(RangeError);
   });
 });

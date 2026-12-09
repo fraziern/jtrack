@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { cropRect, offsetExtent, timeColor, timeTicks, viewBoxOf } from './chartMath';
+import {
+  arcPathD,
+  arcPointsInFrame,
+  cropRect,
+  offsetExtent,
+  timeColor,
+  timeTicks,
+  viewBoxOf,
+} from './chartMath';
 
 const lightness = (rgb: string): number => {
   const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/g) ?? []).map(Number);
@@ -58,5 +66,39 @@ describe('offsetExtent and timeTicks', () => {
   it('picks round time steps', () => {
     expect(timeTicks(30)).toEqual([0, 5, 10, 15, 20, 25, 30]);
     expect(timeTicks(60)).toEqual([0, 10, 20, 30, 40, 50, 60]);
+  });
+});
+
+describe('arcPathD', () => {
+  it('is one smooth path from the first point to the last', () => {
+    const d = arcPathD([
+      { xPx: 0, yPx: 100 },
+      { xPx: 50, yPx: 0 },
+      { xPx: 100, yPx: 100 },
+    ]);
+    expect(d.startsWith('M0.0 100.0 L')).toBe(true);
+    expect(d.endsWith('L100.0 100.0')).toBe(true);
+    expect(d.split('L').length).toBeGreaterThan(3); // smoothed: more points than it was given
+    expect(d).not.toContain('NaN');
+  });
+
+  it('is empty for no points', () => {
+    expect(arcPathD([])).toBe('');
+  });
+});
+
+describe('arcPointsInFrame', () => {
+  it('drops the points above, below and beside the frame', () => {
+    const arcs = [
+      {
+        points: [
+          { xPx: 10, yPx: -40 },
+          { xPx: 20, yPx: 5 },
+          { xPx: 30, yPx: 800 },
+          { xPx: 2000, yPx: 100 },
+        ],
+      },
+    ];
+    expect(arcPointsInFrame(arcs, 1920, 720)).toEqual([{ xPx: 20, yPx: 5 }]);
   });
 });

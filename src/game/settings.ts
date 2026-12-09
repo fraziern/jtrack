@@ -79,7 +79,7 @@ export interface Settings {
   /** Arcade-style popups and sounds (SPEC 5.11). */
   arcadePopups: boolean;
   /** Keep the arc of each scored throw on screen during a round (SPEC 8.1); off by default. */
-  persistentTrails: boolean;
+  visibleTrails: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -105,7 +105,7 @@ export const defaultSettings: Settings = {
   metronomeRipple: true,
   metronomeTail: true,
   arcadePopups: true,
-  persistentTrails: false,
+  visibleTrails: false,
 };
 
 export function serializeSettings(settings: Settings): string {
@@ -192,6 +192,6 @@ export function parseSettings(text: string | null): Settings {
     metronomeRipple: raw.metronomeRipple !== false,
     metronomeTail: raw.metronomeTail !== false,
     arcadePopups: raw.arcadePopups !== false,
-    persistentTrails: raw.persistentTrails === true,
+    visibleTrails: raw.visibleTrails === true,
   };
 }

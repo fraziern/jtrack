@@ -1,4 +1,4 @@
-import type { Arc, Hand } from '../game/persistentArcs';
+import type { FadingArc, Hand } from '../game/throwArcs';
 import { smoothPath } from '../game/trailShape';
 import type { OverlayView } from './videoCanvas';
 
@@ -9,31 +9,31 @@ export const handColors: Record<Hand, string> = {
 };
 
 /**
- * Draws the persistent trails (SPEC 8.1): each kept arc as one smooth curve in its hand's color,
- * over a darker line so it reads on any background. A VideoCanvas overlay in unmirrored video
- * pixels; the canvas clips whatever lies above the frame.
+ * Draws the visible trails (SPEC 8.1): each recent arc as one thin smooth curve in its hand's color
+ * over a darker line so it reads on any background, fading as it ages. A VideoCanvas overlay in
+ * unmirrored video pixels; the canvas clips whatever lies above the frame.
  */
-export function drawPersistentArcs(
+export function drawThrowArcs(
   ctx: CanvasRenderingContext2D,
   view: OverlayView,
-  arcs: readonly Arc[],
+  arcs: readonly FadingArc[],
 ): void {
   if (arcs.length === 0) return;
-  const widthPx = Math.max(3, view.heightPx / 300);
+  const widthPx = Math.max(2.5, view.heightPx / 360);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  for (const arc of arcs) {
+  for (const { arc, alpha } of arcs) {
     const path = smoothPath(arc.points, 3);
     const first = path[0];
     if (first === undefined) continue;
     ctx.beginPath();
     ctx.moveTo(first.xPx, first.yPx);
     for (const p of path) ctx.lineTo(p.xPx, p.yPx);
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.35 * alpha;
     ctx.strokeStyle = '#000';
     ctx.lineWidth = widthPx + 2;
     ctx.stroke();
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.8 * alpha;
     ctx.strokeStyle = handColors[arc.hand];
     ctx.lineWidth = widthPx;
     ctx.stroke();

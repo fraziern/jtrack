@@ -4,6 +4,7 @@
  */
 import type { RoundRecord } from '../../game/history';
 import type { Side } from '../../game/hits';
+import type { Arc } from '../../game/throwArcs';
 import type { RoundThrow } from '../../game/roundLog';
 import { previousRounds, tempoOf } from '../../game/roundMetrics';
 import type { ScoreMode, StatsSummary } from '../../game/stats';
@@ -30,6 +31,8 @@ export interface DashboardData {
   targets: TargetPair | null;
   frame: { widthPx: number; heightPx: number };
   stillUrl: string | null;
+  /** The arcs of the round's counted throws, for the Trails view of the picture (SPEC 8.1). */
+  arcs: readonly Arc[];
   /** The metronome's BPM when the round had it (SPEC 5.10). */
   metronomeBpm?: number;
 }

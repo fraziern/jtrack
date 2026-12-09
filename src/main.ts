@@ -24,8 +24,8 @@ import { ArcadePopups } from './ui/arcadePopups';
 import { SoundPack } from './ui/soundPack';
 import { Metronome } from './ui/metronome';
 import { drawFeedbackTrails } from './ui/feedbackTrail';
-import { drawPersistentArcs } from './ui/persistentArcs';
-import { ArcStore, buildArc } from './game/persistentArcs';
+import { drawThrowArcs } from './ui/throwArcs';
+import { ArcStore, buildArc } from './game/throwArcs';
 import { trailStyleLabels, trailStyles, type TrailStyle } from './game/trailShape';
 import { PatternBoxEditor, type PatternBox } from './game/patternBox';
 import { settingsVersion, type Settings, type SourceKind } from './game/settings';
@@ -36,7 +36,7 @@ import { activeZone, detectionsInZone, inZone, parseZoneParam } from './game/tra
 import { TargetEditor, maxRadiusFrac, minRadiusFrac, type TargetPair } from './game/targets';
 import { TargetInput } from './ui/targetInput';
 import { drawTargets } from './ui/targetOverlay';
-import { PeakDetector, peakOptionsForFrame } from './track/peakDetector';
+import { PeakDetector, peakOptionsForFrame, type Peak } from './track/peakDetector';
 import { evaluatePeak, type HitResult } from './game/hits';
 import {
   AutoCorrector,
@@ -173,7 +173,7 @@ let trackerHeightPx = 0;
 /** Peaks (SPEC 3.1) are scored against the targets and shown as feedback (3.5). */
 let peakDetector = new PeakDetector();
 const feedback = new FeedbackLog();
-/** The arcs of a round's scored throws, kept on screen when Persistent trails is on (SPEC 8.1). */
+/** The arcs of a round's scored throws, kept on screen when Visible trails is on (SPEC 8.1). */
 const arcStore = new ArcStore();
 const audio = new AudioFeedback();
 const metronome = new Metronome(audio);
@@ -205,16 +205,11 @@ const scoreSub = byId('score-sub', HTMLElement);
 const scoreBreakout = byId('score-breakout', HTMLElement);
 let shownScore = 0;
 let trailStyle: TrailStyle = saved.trailStyle;
-const persistentTrailsToggle = byId('persistent-trails-toggle', HTMLInputElement);
-persistentTrailsToggle.checked = saved.persistentTrails;
-persistentTrailsToggle.addEventListener('change', () => {
-  if (!persistentTrailsToggle.checked) arcStore.clear(); // off: nothing kept, nothing drawn
-  videoCanvas.draw();
+const visibleTrailsToggle = byId('visible-trails-toggle', HTMLInputElement);
+visibleTrailsToggle.checked = saved.visibleTrails;
+visibleTrailsToggle.addEventListener('change', () => {
+  videoCanvas.draw(); // only the drawing: the round's arcs are kept either way, for the dashboard
   persistSoon();
-});
-byId('clear-trails-button', HTMLButtonElement).addEventListener('click', () => {
-  arcStore.clear();
-  videoCanvas.draw();
 });
 const trailSelect = byId('trail-select', HTMLSelectElement);
 for (const s of trailStyles) trailSelect.add(new Option(trailStyleLabels[s], String(s)));
@@ -474,9 +469,9 @@ videoCanvas.addOverlay((ctx, view) => {
     metronomePulseToggle.checked ? metronome.pulse() : 0,
   );
 });
-// The persistent trails (SPEC 8.1): the arcs of this round's scored throws, in the throwing hand's color.
+// The visible trails (SPEC 8.1): the arcs of the last few seconds' scored throws, fading, in the throwing hand's color.
 videoCanvas.addOverlay((ctx, view) => {
-  if (persistentTrailsToggle.checked) drawPersistentArcs(ctx, view, arcStore.visible());
+  if (visibleTrailsToggle.checked) drawThrowArcs(ctx, view, arcStore.visible(lastFrameSec));
 });
 videoCanvas.addOverlay((ctx, view) => {
   if (showTrackerAids()) drawTracks(ctx, view, tracker.tracks);
@@ -591,7 +586,7 @@ function currentSettings(): Settings {
     metronomeRipple: metronomeRippleToggle.checked,
     metronomeTail: metronomeTailToggle.checked,
     arcadePopups: arcadeToggle.checked,
-    persistentTrails: persistentTrailsToggle.checked,
+    visibleTrails: visibleTrailsToggle.checked,
   };
 }
 /** Saves the setup shortly after the last change: a drag changes it every pointer move. */
@@ -928,6 +923,7 @@ function showDrillSummary(): void {
       heightPx: video?.videoHeight || canvas.height,
     },
     stillUrl: roundStill?.canvas.toDataURL('image/jpeg', 0.85) ?? null,
+    arcs: arcStore.counted(),
     ...(roundBpm > 0 ? { metronomeBpm: roundBpm } : {}),
   });
   roundStill = null; // the dashboard holds its own copy
@@ -1373,6 +1369,21 @@ function autoCorrectTargets(tSec: number): void {
 }
 
 /**
+ * Keeps the arc of a scored peak (SPEC 8.1) whether or not Visible trails is on, since the
+ * dashboard shows them; `counted` is whether the peak is a hit or a miss, and auto-correct can
+ * score it again.
+ */
+function keepArc(peak: Peak, pair: TargetPair, counted: boolean): void {
+  const track = tracker.tracks.find((t) => t.id === peak.trackId);
+  if (track === undefined) return;
+  const arc = buildArc(peak, track.trail, tracker.gravityPxPerS2, {
+    centerXPx: (pair.left.xPx + pair.right.xPx) / 2,
+    ballSizePx: track.sizePx,
+  });
+  if (arc !== null) arcStore.add(arc, counted);
+}
+
+/**
  * Finds this frame's peaks and scores them against the targets, adding feedback (and a tone for a
  * hit). Scores only while the targets are shown and the pattern box is not being edited. Returns
  * the peaks that were scored.
@@ -1411,18 +1422,7 @@ function scorePeaks(tSec: number): { tSec: number }[] {
       continue;
     }
     const result = evaluatePeak(peak, pair);
-    if (persistentTrailsToggle.checked) {
-      // Kept for every scored peak, shown when it counts: auto-correct can score it again.
-      const track = tracker.tracks.find((t) => t.id === peak.trackId);
-      const arc =
-        track === undefined
-          ? null
-          : buildArc(peak, track.trail, tracker.gravityPxPerS2, {
-              centerXPx: (pair.left.xPx + pair.right.xPx) / 2,
-              ballSizePx: track.sizePx,
-            });
-      if (arc !== null) arcStore.add(arc, result !== null);
-    }
+    keepArc(peak, pair, result !== null);
     peakCounts[outcomeOf(result)]++;
     const record = trackLog.peak(peak, outcomeOf(result), loggedTarget(result));
     // The metronome rewards the throw rate, not the beat (SPEC 5.10): the tempo of the last few

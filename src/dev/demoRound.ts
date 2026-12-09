@@ -5,7 +5,9 @@
  */
 import type { Side } from '../game/hits';
 import type { RoundThrow } from '../game/roundLog';
+import type { Arc } from '../game/throwArcs';
 import { emptyStats, summarize, type StatsSummary } from '../game/stats';
+import type { Peak } from '../track/peakDetector';
 import type { DashboardData } from '../ui/dashboard/dashboardView';
 
 /** A small deterministic generator, so the demo is the same every time. */
@@ -73,8 +75,40 @@ export function demoRound(mirrored: boolean): DashboardData {
     left: sideSummary('left'),
     right: sideSummary('right'),
   };
+  // The trails view: each throw is a parabola from a hand to the other side, up to a peak near its
+  // target, so the switch has something to show.
+  const gPxPerS2 = 2400;
+  const arcs: Arc[] = throws.map((t) => {
+    const apexX = (t.side === 'left' ? 400 : 880) + noise() * 30;
+    const apexY = 200 + noise() * 40;
+    const halfSec = Math.sqrt((2 * (640 - apexY)) / gPxPerS2);
+    const vx = t.side === 'left' ? 280 : -280;
+    const points = Array.from({ length: 24 }, (_, k) => {
+      const dt = -halfSec + (2 * halfSec * k) / 23;
+      return { xPx: apexX + vx * dt, yPx: apexY + 0.5 * gPxPerS2 * dt * dt };
+    });
+    const peak: Peak = {
+      trackId: 1,
+      classId: 0,
+      tSec: t.tSec,
+      xPx: apexX,
+      yPx: apexY,
+      detectedSec: t.tSec,
+      rmsPx: 1,
+      samples: 10,
+    };
+    // The side the arc starts on is the hand: left of the picture is the juggler's right hand.
+    return {
+      peak,
+      hand: (points[0]?.xPx ?? 0) < 640 ? 'right' : 'left',
+      points,
+      startSec: t.tSec - halfSec,
+      endSec: t.tSec + halfSec,
+    };
+  });
   return {
     throws,
+    arcs,
     endSec: durationSec,
     durationSec,
     plannedSec: durationSec,

@@ -25,7 +25,7 @@ const full: Settings = {
   metronomeRipple: false,
   metronomeTail: false,
   arcadePopups: false,
-  persistentTrails: true,
+  visibleTrails: true,
 };
 
 describe('settings', () => {
@@ -54,14 +54,14 @@ describe('settings', () => {
     expect(got.radiusFrac).toBe(0.12);
   });
 
-  it('has persistent trails off unless they were saved on', () => {
-    expect(parseSettings(JSON.stringify({ version: 2 })).persistentTrails).toBe(false);
-    expect(
-      parseSettings(JSON.stringify({ version: 2, persistentTrails: 'yes' })).persistentTrails,
-    ).toBe(false);
-    expect(
-      parseSettings(JSON.stringify({ version: 2, persistentTrails: true })).persistentTrails,
-    ).toBe(true);
+  it('has visible trails off unless they were saved on', () => {
+    expect(parseSettings(JSON.stringify({ version: 2 })).visibleTrails).toBe(false);
+    expect(parseSettings(JSON.stringify({ version: 2, visibleTrails: 'yes' })).visibleTrails).toBe(
+      false,
+    );
+    expect(parseSettings(JSON.stringify({ version: 2, visibleTrails: true })).visibleTrails).toBe(
+      true,
+    );
   });
 
   it('has auto-correct on unless it was saved off', () => {

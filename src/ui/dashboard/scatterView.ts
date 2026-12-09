@@ -1,13 +1,26 @@
 /**
- * Every peak of the round on a dimmed still, colored by when it happened (SPEC 5.8). The data stays
- * in unmirrored video pixels; mirroring is one transform on the drawn group.
+ * Every peak of the round on a dimmed still, colored by when it happened (SPEC 5.8), or, with the
+ * switch on Trails, every counted throw's arc in its hand's color (SPEC 8.1). The data stays in
+ * unmirrored video pixels; mirroring is one transform on the drawn group.
  */
 import { formatClock } from '../../game/drill';
 import type { RoundThrow } from '../../game/roundLog';
 import type { TargetPair } from '../../game/targets';
+import type { Arc, Hand } from '../../game/throwArcs';
 import { screenSide } from '../statsPanel';
-import { cropRect, timeColor, timeGradient, viewBoxOf } from './chartMath';
+import { handColors } from '../throwArcs';
+import {
+  arcPathD,
+  arcPointsInFrame,
+  cropRect,
+  timeColor,
+  timeGradient,
+  viewBoxOf,
+} from './chartMath';
 import { el, svgEl } from './dom';
+
+/** What the picture shows: a dot for each peak, or the arc of each throw. */
+export type ScatterView = 'peaks' | 'trails';
 
 export interface ScatterData {
   throws: readonly RoundThrow[];
@@ -17,20 +30,34 @@ export interface ScatterData {
   /** A data URL of the frame at the start of the round, or null for a plain background. */
   stillUrl: string | null;
   mirrored: boolean;
+  /** The arcs of the round's counted throws, for the Trails view (none: the switch is off). */
+  arcs: readonly Arc[];
 }
 
 export const offsetText = (t: RoundThrow): string =>
   `${Math.abs(t.upRadii).toFixed(1)} ${t.upRadii >= 0 ? 'high' : 'low'}, ` +
   `${Math.abs(t.outRadii).toFixed(1)} ${t.outRadii >= 0 ? 'wide' : 'narrow'} (radii)`;
 
-function plot(data: ScatterData): SVGSVGElement {
+const handLabels: Record<Hand, string> = { left: 'left hand', right: 'right hand' };
+
+function plot(data: ScatterData, view: ScatterView): SVGSVGElement {
   const { frame, targets, mirrored } = data;
-  const crop = cropRect(data.throws, targets, frame.widthPx, frame.heightPx);
+  const trails = view === 'trails';
+  // The trails reach from the hands up to the peaks and down again: crop to all of them.
+  const arcPoints = trails ? arcPointsInFrame(data.arcs, frame.widthPx, frame.heightPx) : [];
+  const crop = cropRect(
+    arcPoints.length > 0 ? arcPoints : data.throws,
+    targets,
+    frame.widthPx,
+    frame.heightPx,
+  );
   const svg = svgEl('svg', {
     viewBox: viewBoxOf(crop, frame.widthPx, mirrored),
     class: 'dash-scatter',
     role: 'img',
-    'aria-label': 'Throw peaks on the picture, lighter early in the round and darker later',
+    'aria-label': trails
+      ? 'The path of every counted throw on the picture, one color for each hand'
+      : 'Throw peaks on the picture, lighter early in the round and darker later',
   });
   const group = svgEl(
     'g',
@@ -47,8 +74,21 @@ function plot(data: ScatterData): SVGSVGElement {
       svgEl('line', { x1: centerPx, x2: centerPx, y1: 0, y2: frame.heightPx, class: 'dash-guide' }),
     );
   }
+  if (trails) {
+    for (const arc of data.arcs) {
+      const path = svgEl('path', {
+        d: arcPathD(arc.points),
+        stroke: handColors[arc.hand],
+        class: 'dash-arc',
+      });
+      path.append(
+        svgEl('title', {}, `${formatClock(Math.floor(arc.peak.tSec))} · ${handLabels[arc.hand]}`),
+      );
+      group.append(path);
+    }
+  }
   // Oldest first, so later throws lie on top.
-  for (const t of [...data.throws].sort((a, b) => a.tSec - b.tSec)) {
+  for (const t of trails ? [] : [...data.throws].sort((a, b) => a.tSec - b.tSec)) {
     const dot = svgEl('circle', {
       cx: t.xPx,
       cy: t.yPx,
@@ -77,8 +117,17 @@ function plot(data: ScatterData): SVGSVGElement {
   return svg;
 }
 
-export function renderScatter(root: HTMLElement, data: ScatterData): void {
+/** The legend under the title: the time ramp for the peaks, the two hand colors for the trails. */
+function legendFor(data: ScatterData, view: ScatterView): HTMLElement {
   const legend = el('div', undefined, 'dash-time-legend mono');
+  if (view === 'trails') {
+    for (const hand of ['left', 'right'] as const) {
+      const swatch = el('i', undefined, 'dash-hand-swatch');
+      swatch.style.background = handColors[hand];
+      legend.append(swatch, el('span', handLabels[hand]));
+    }
+    return legend;
+  }
   const bar = el('span', undefined, 'dash-ramp');
   bar.style.background = timeGradient();
   legend.append(
@@ -86,9 +135,51 @@ export function renderScatter(root: HTMLElement, data: ScatterData): void {
     bar,
     el('span', `${formatClock(Math.round(data.endSec))} end`),
   );
+  return legend;
+}
+
+export function renderScatter(root: HTMLElement, data: ScatterData): void {
+  const title = el('h3', 'Peaks');
   const holder = el('div', undefined, 'dash-plot');
-  holder.append(plot(data));
-  if (data.throws.length === 0)
-    holder.append(el('p', 'No scored throws this round.', 'dash-empty'));
-  root.replaceChildren(el('h3', 'Peaks'), legend, holder);
+  const legendSlot = el('div', undefined, 'dash-legend-slot');
+  const buttons = new Map<ScatterView, HTMLButtonElement>();
+  const show = (view: ScatterView): void => {
+    title.textContent = view === 'peaks' ? 'Peaks' : 'Trails';
+    legendSlot.replaceChildren(legendFor(data, view));
+    holder.replaceChildren(plot(data, view));
+    const empty = view === 'peaks' ? data.throws.length === 0 : data.arcs.length === 0;
+    if (empty) {
+      holder.append(
+        el(
+          'p',
+          view === 'peaks' ? 'No scored throws this round.' : 'No trails this round.',
+          'dash-empty',
+        ),
+      );
+    }
+    for (const [v, button] of buttons) button.setAttribute('aria-pressed', String(v === view));
+  };
+  const switcher = el('div', undefined, 'dash-switch');
+  switcher.setAttribute('role', 'group');
+  switcher.setAttribute('aria-label', 'What the picture shows');
+  for (const [view, label] of [
+    ['peaks', 'Peaks'],
+    ['trails', 'Trails'],
+  ] as const) {
+    const button = el('button', label);
+    button.type = 'button';
+    if (view === 'trails' && data.arcs.length === 0) {
+      button.disabled = true;
+      button.title = 'No trails were recorded for this round';
+    }
+    button.addEventListener('click', () => {
+      show(view);
+    });
+    buttons.set(view, button);
+    switcher.append(button);
+  }
+  const head = el('div', undefined, 'dash-peaks-head');
+  head.append(title, switcher);
+  root.replaceChildren(head, legendSlot, holder);
+  show('peaks');
 }

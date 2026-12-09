@@ -1,5 +1,5 @@
 /**
- * Persistent trails (SPEC 8.1). Pure: no DOM, no clock. When a throw's peak is scored, its whole arc,
+ * Visible trails (SPEC 8.1). Pure: no DOM, no clock. When a throw's peak is scored, its whole arc,
  * launch to catch, is rebuilt from the peak's parabola and kept so the player can see where the
  * round's throws went. Everything is in unmirrored video pixels, as the tracker's positions are.
  *
@@ -17,8 +17,6 @@ import type { Pt } from './trailShape';
 /** The juggler's own hand. */
 export type Hand = 'left' | 'right';
 
-/** The newest arcs shown. */
-export const defaultMaxArcs = 100;
 /** Points along an arc: enough for a smooth curve. */
 const arcPointCount = 24;
 
@@ -115,10 +113,22 @@ export function buildArc(
   return { peak, hand: handOfStartSide(side), points, startSec, endSec };
 }
 
+/** How long an arc stays on screen after the ball is caught, fading, seconds. */
+export const defaultArcFadeSec = 4;
+/** Arcs kept per round for the dashboard (a 5-minute round throws a few hundred). */
+export const defaultMaxArcs = 1000;
+
+export interface FadingArc {
+  arc: Arc;
+  /** 1 while the ball is in the air, then falling to 0 over the fade time. */
+  alpha: number;
+}
+
 /**
- * The arcs of a round. Every throw's arc is kept with whether it counts (a peak scored low, or not
- * at all, leaves nothing on screen), because auto-correcting the targets scores throws again and a
- * low pass can become a counted throw. Only counted arcs are shown, the newest `maxArcs`.
+ * The arcs of a round. Every scored throw's arc is kept with whether it counts (a peak scored low,
+ * or not at all, leaves nothing on screen), because auto-correcting the targets scores throws
+ * again and a low pass can become a counted throw. The screen shows the counted arcs of the last few
+ * seconds, fading; the dashboard shows all the counted ones.
  */
 export class ArcStore {
   private entries: { arc: Arc; counted: boolean }[] = [];
@@ -131,21 +141,35 @@ export class ArcStore {
 
   add(arc: Arc, counted: boolean): void {
     this.entries.push({ arc, counted });
-    // Uncounted arcs are only kept in case they get counted: twice the shown number is plenty.
-    const keep = 2 * this.maxArcs;
-    if (this.entries.length > keep) this.entries = this.entries.slice(this.entries.length - keep);
+    if (this.entries.length > this.maxArcs) {
+      this.entries = this.entries.slice(this.entries.length - this.maxArcs);
+    }
   }
 
-  /** Scored again: the arc of `peak` shows when it now counts, and hides when it does not. */
+  /** Scored again: the arc of `peak` counts or does not. */
   setCounted(peak: Peak, counted: boolean): void {
     const entry = this.entries.find((e) => e.arc.peak === peak);
     if (entry !== undefined) entry.counted = counted;
   }
 
-  /** The arcs to draw, oldest first. */
-  visible(): Arc[] {
-    const shown = this.entries.filter((e) => e.counted).map((e) => e.arc);
-    return shown.slice(Math.max(0, shown.length - this.maxArcs));
+  /**
+   * The counted arcs to draw at media time `nowSec`, oldest first, each with its opacity: full until
+   * the catch, then fading out over `fadeSec`. An arc from a later time (the clip looped or was
+   * rewound) is not shown.
+   */
+  visible(nowSec: number, fadeSec = defaultArcFadeSec): FadingArc[] {
+    const shown: FadingArc[] = [];
+    for (const { arc, counted } of this.entries) {
+      if (!counted || nowSec < arc.peak.tSec) continue;
+      const alpha = nowSec <= arc.endSec ? 1 : 1 - (nowSec - arc.endSec) / fadeSec;
+      if (alpha > 0) shown.push({ arc, alpha });
+    }
+    return shown;
+  }
+
+  /** All the counted arcs, oldest first: the round's trails on the dashboard. */
+  counted(): Arc[] {
+    return this.entries.filter((e) => e.counted).map((e) => e.arc);
   }
 
   get size(): number {

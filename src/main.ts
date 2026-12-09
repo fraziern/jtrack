@@ -24,6 +24,8 @@ import { ArcadePopups } from './ui/arcadePopups';
 import { SoundPack } from './ui/soundPack';
 import { Metronome } from './ui/metronome';
 import { drawFeedbackTrails } from './ui/feedbackTrail';
+import { drawPersistentArcs } from './ui/persistentArcs';
+import { ArcStore, buildArc } from './game/persistentArcs';
 import { trailStyleLabels, trailStyles, type TrailStyle } from './game/trailShape';
 import { PatternBoxEditor, type PatternBox } from './game/patternBox';
 import { settingsVersion, type Settings, type SourceKind } from './game/settings';
@@ -171,6 +173,8 @@ let trackerHeightPx = 0;
 /** Peaks (SPEC 3.1) are scored against the targets and shown as feedback (3.5). */
 let peakDetector = new PeakDetector();
 const feedback = new FeedbackLog();
+/** The arcs of a round's scored throws, kept on screen when Persistent trails is on (SPEC 8.1). */
+const arcStore = new ArcStore();
 const audio = new AudioFeedback();
 const metronome = new Metronome(audio);
 const soundPack = new SoundPack(audio);
@@ -201,6 +205,17 @@ const scoreSub = byId('score-sub', HTMLElement);
 const scoreBreakout = byId('score-breakout', HTMLElement);
 let shownScore = 0;
 let trailStyle: TrailStyle = saved.trailStyle;
+const persistentTrailsToggle = byId('persistent-trails-toggle', HTMLInputElement);
+persistentTrailsToggle.checked = saved.persistentTrails;
+persistentTrailsToggle.addEventListener('change', () => {
+  if (!persistentTrailsToggle.checked) arcStore.clear(); // off: nothing kept, nothing drawn
+  videoCanvas.draw();
+  persistSoon();
+});
+byId('clear-trails-button', HTMLButtonElement).addEventListener('click', () => {
+  arcStore.clear();
+  videoCanvas.draw();
+});
 const trailSelect = byId('trail-select', HTMLSelectElement);
 for (const s of trailStyles) trailSelect.add(new Option(trailStyleLabels[s], String(s)));
 trailSelect.value = String(trailStyle);
@@ -242,6 +257,7 @@ function resetStats(): void {
   throwTimesSec = [];
   arcade.reset();
   arcadePopups.clear();
+  arcStore.clear(); // a new round starts with no trails (SPEC 8.1)
   autoCorrector.clear();
   runLogRecords.clear();
   renderStats();
@@ -458,6 +474,10 @@ videoCanvas.addOverlay((ctx, view) => {
     metronomePulseToggle.checked ? metronome.pulse() : 0,
   );
 });
+// The persistent trails (SPEC 8.1): the arcs of this round's scored throws, in the throwing hand's color.
+videoCanvas.addOverlay((ctx, view) => {
+  if (persistentTrailsToggle.checked) drawPersistentArcs(ctx, view, arcStore.visible());
+});
 videoCanvas.addOverlay((ctx, view) => {
   if (showTrackerAids()) drawTracks(ctx, view, tracker.tracks);
 });
@@ -571,6 +591,7 @@ function currentSettings(): Settings {
     metronomeRipple: metronomeRippleToggle.checked,
     metronomeTail: metronomeTailToggle.checked,
     arcadePopups: arcadeToggle.checked,
+    persistentTrails: persistentTrailsToggle.checked,
   };
 }
 /** Saves the setup shortly after the last change: a drag changes it every pointer move. */
@@ -1314,6 +1335,7 @@ function autoCorrectTargets(tSec: number): void {
   ({ stats, throws: roundThrows } = rebuildRun(run, roundTimeline));
   after.forEach((p, i) => {
     const was = before[i]?.result ?? null;
+    arcStore.setCounted(p.peak, p.result !== null);
     // The HUD's counts are for this pass of the clip.
     if (p.segment === roundTimeline.segment) {
       peakCounts[outcomeOf(was)]--;
@@ -1373,6 +1395,18 @@ function scorePeaks(tSec: number): { tSec: number }[] {
       continue;
     }
     const result = evaluatePeak(peak, pair);
+    if (persistentTrailsToggle.checked) {
+      // Kept for every scored peak, shown when it counts: auto-correct can score it again.
+      const track = tracker.tracks.find((t) => t.id === peak.trackId);
+      const arc =
+        track === undefined
+          ? null
+          : buildArc(peak, track.trail, tracker.gravityPxPerS2, {
+              centerXPx: (pair.left.xPx + pair.right.xPx) / 2,
+              ballSizePx: track.sizePx,
+            });
+      if (arc !== null) arcStore.add(arc, result !== null);
+    }
     peakCounts[outcomeOf(result)]++;
     const record = trackLog.peak(peak, outcomeOf(result), loggedTarget(result));
     // The metronome rewards the throw rate, not the beat (SPEC 5.10): the tempo of the last few

@@ -172,6 +172,25 @@ The shipped `ball-416` is now the `m1-55550` fine-tune (7 classes: red, green, b
 
 Small indoor losses (G1 `_02` and E1 recall, K1, L2 and G3 precision) were accepted for the overcast gain (one run per cell; D14). Detector time on the RTX 3070 Laptop, WebGPU, 100 frames of G3 (`benchmark.html?trialmodels`, 3 runs each): model 20.6 ms → 22.0 ms, round trip 24.1 ms → 25.6 ms (41 → 39 detections/s). Peak recall with it (3 headless runs, `--trial`): L2 50, K1 49.7, J1 49.3, G3 49.7 of 50 (SPEC 3.9).
 
+### Default `ball-416` retrained with `M1_plain_4b_07` (2026-12-09)
+
+The shipped `ball-416` is now `m1-07` (`runs/ball-color-m1-07`): the `m1-55550` recipe (fine-tuned from `yolo26n-m1draft`, 100 epochs at 416, `--val A2`) plus the 60 labeled frames of `20261209_M1_plain_4b_07.mp4` (875 training frames; the previous model is `fixtures-private/models/backup/pre-m1-07-ball-416.onnx`). Same 7 classes. `evaluate.py --name m1-07`, recall / precision, `m1-55550` → `m1-07`:
+
+| Clip                   | Recall      | Precision    | Color        |
+| ---------------------- | ----------- | ------------ | ------------ |
+| `M1_07` (trained on)   | 83.1 → 97.2 | 72.2 → 99.5  | 99.4 → 100   |
+| G1 `_01`, G2, K1       | unchanged   | unchanged    | unchanged    |
+| G1 `_02`               | 97.2 → 97.2 | 94.6 → 89.7  | 100 → 100    |
+| G3                     | 100 → 100   | 98.9 → 97.9  | 100 → 100    |
+| L2                     | 100 → 100   | 98.7 → 98.0  | 99.3 → 99.3  |
+| J1 `_01`               | 98.7 → 98.7 | 98.7 → 99.3  | 98.0 → 98.0  |
+| `M1_05`                | 96.9 → 96.4 | 98.9 → 100   | 99.5 → 99.5  |
+| `M1_552_02`            | 91.4 → 90.9 | 97.1 → 96.6  | 92.9 → 96.4  |
+| `M1_552_06`            | 86.7 → 86.2 | 94.0 → 94.5  | 92.3 → 95.5  |
+| A2 (val)               | 90.7 → 90.7 | 99.0 → 98.0  | 99.0 → 99.0  |
+
+Peaks (3 headless `live:round --eval peaks` runs per clip, matched / extra): L2 49.0 / 0.3 → 50 / 0, K1 50 / 0 → 50 / 0, J1 50 / 0.7 → 49.7 / 2.3, G3 51 / 4.7 → 51 / 4.0, A1 45.7 / 1.0 → 45.7 / 1.0; mean error 0.06–0.10 diameters on both. The 4-ball clips were not rerun. The one loss is G1 `_02` precision (about 3 more false boxes of 72 balls). Label check: clean on every clip but `M1_552_06`, which has 1 `unknown` box at 36.71 s (not new).
+
 ## Licenses
 
 Ultralytics code and the YOLO11/YOLO26 weights are AGPL-3.0 (per Ultralytics' license for its released weights), which matches this project. The weights are trained on COCO: its annotations are CC BY 4.0, and its images are Flickr photos under their own terms. We don't redistribute any COCO images. torch is BSD-3, onnx and opencv-python are Apache-2.0, and onnxruntime is MIT.

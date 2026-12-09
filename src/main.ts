@@ -844,6 +844,7 @@ function cancelDrill(): void {
   drillSummaryEl.hidden = true;
   dashboard.clear();
   fadeRingsTo(1);
+  syncStartButton();
 }
 /** The clock hit zero: a final tone now, and the dashboard once the last throws have been scored. */
 function endDrill(fullSec?: number): void {
@@ -861,6 +862,14 @@ let roundTotalSec = 0;
 let roundBpm = 0;
 /** A round or untimed run is being scored. */
 const roundRunning = (): boolean => drillClock.running || untimedRun;
+const startButtonTitle = startButton.title;
+/** The Start button is a Stop button while a round or untimed run is being scored. */
+function syncStartButton(): void {
+  const stopping = roundRunning();
+  startButton.textContent = stopping ? 'Stop' : 'Start';
+  startButton.title = stopping ? 'End the round now and show its dashboard' : startButtonTitle;
+  startButton.classList.toggle('stop', stopping);
+}
 /** The length the round was set to, 0 for an untimed run. */
 let roundPlannedSec = 0;
 /** The saved rounds (SPEC 5.6), oldest first. */
@@ -935,9 +944,11 @@ function beginDrill(): void {
   roundStill = activeSource === null ? null : captureStill(activeSource.video);
   if (seconds === 0) {
     untimedRun = true;
+    syncStartButton();
     return;
   }
   drillClock.start(performance.now(), seconds);
+  syncStartButton();
   fadeRingsTo(0);
   drillLastStepMs = performance.now();
   const step = (): void => {
@@ -1076,7 +1087,12 @@ function startScoring(): void {
   step();
   countdownTimer = setInterval(step, 100);
 }
-startButton.addEventListener('click', startScoring);
+startButton.addEventListener('click', () => {
+  // While a round runs the button reads Stop: it ends the round (and shows the dashboard), as a
+  // click on the video does. Otherwise it starts one.
+  if (roundRunning()) endDrill();
+  else startScoring();
+});
 
 // On the video (SPEC 6.5): dragging a target turns practice on (you are moving the setup; not during a round), and a
 // click starts scoring while practice is on. A press that moves more than a few px is a drag.

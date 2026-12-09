@@ -894,6 +894,15 @@ button.primary:hover {
   background: #ffd978;
 }
 
+/* The Start button while a round runs: it stops the round. */
+button.primary.stop {
+  background: #ff8a8a;
+}
+
+button.primary.stop:hover {
+  background: #ffa8a8;
+}
+
 select {
   max-width: 11rem;
   padding: 6px 28px 6px 10px;

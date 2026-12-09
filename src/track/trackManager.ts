@@ -59,6 +59,12 @@ export interface TrackManagerOptions {
   /** Matched rounds that confirm a tentative track (and give it an ID). Default 3. */
   confirmHits?: number;
   /**
+   * A tentative track has no velocity yet (it starts at rest), so a fast throw seen every other
+   * frame lands outside `gatePx` and the track dies unconfirmed, again and again. Its gate grows
+   * by this speed times the time since its last hit. Default 0 (off).
+   */
+  tentativeReachPxPerS?: number;
+  /**
    * How many balls are in play (SPEC 7.1). While this many tracks are confirmed (active or held),
    * a detection must score `fullBirthBoost` more to start another track: a soft cap meant to
    * reject false boxes. It does nothing unless `fullBirthBoost` is set (see there). Default none.
@@ -351,6 +357,7 @@ export class TrackManager {
   private readonly maxMissedRounds: number;
   private readonly minBirthScore: number;
   private readonly confirmHits: number;
+  private readonly tentativeReachPxPerS: number;
   private expectedBalls: number | undefined;
   private readonly fullBirthBoost: number;
   private readonly heldSpeedPxPerS: number;
@@ -399,6 +406,7 @@ export class TrackManager {
     this.maxMissedRounds = opts.maxMissedRounds ?? 10;
     this.minBirthScore = opts.minBirthScore ?? 0.5;
     this.confirmHits = opts.confirmHits ?? 3;
+    this.tentativeReachPxPerS = opts.tentativeReachPxPerS ?? 0;
     this.expectedBalls = undefined;
     this.setExpectedBalls(opts.expectedBalls);
     this.fullBirthBoost = opts.fullBirthBoost ?? 0;
@@ -720,7 +728,9 @@ export class TrackManager {
           ? this.dormantGate(t)
           : t.held
             ? this.gatePx + this.maxSpeedPxPerS * sinceHitSec
-            : this.gatePx;
+            : t.status === 'tentative'
+              ? this.gatePx + this.tentativeReachPxPerS * sinceHitSec
+              : this.gatePx;
       const signature = t.color.samples >= 3 ? t.color.signature : null;
       return points.map((p) => {
         const dist = Math.hypot(p.xPx - at.xPx, p.yPx - at.yPx);
@@ -1302,6 +1312,7 @@ export function trackerOptionsForFrame(heightPx: number): TrackManagerOptions {
     gatePx: 60 * s,
     maxSpeedPxPerS: 2200 * s,
     reachSpeedPxPerS: 900 * s,
+    tentativeReachPxPerS: 900 * s, // a fresh throw seen every other frame (SPEC 7.3)
     maxFlightSpeedPxPerS: 3300 * s,
     maxYPx: 1.3 * heightPx,
     restartVelocitySigmaPxPerS: 400 * s,

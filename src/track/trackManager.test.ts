@@ -111,6 +111,27 @@ describe('TrackManager: lifecycle', () => {
     }
   });
 
+  it('a fresh fast throw seen every other frame is confirmed, not reborn each round (SPEC 7.3)', () => {
+    // 1900 px/s at 1080p, a detection every 2nd frame at 60 fps: 63 px per round at first, more
+    // than the 60 px a tentative track (starting at rest) would reach with the plain gate at 720p.
+    const heightPx = 720;
+    const m = new TrackManager(trackerOptionsForFrame(heightPx));
+    const births: number[] = [];
+    const m2 = new TrackManager({
+      ...trackerOptionsForFrame(heightPx),
+      onEvent: (e) => e.kind === 'birth' && births.push(e.nowSec),
+    });
+    for (const mgr of [m, m2]) {
+      for (let i = 0; i < 4; i++) {
+        const tSec = (i * 2) / 60;
+        mgr.advance(tSec);
+        mgr.ingest(tSec, [det(300, 600 - 1900 * tSec + 4900 * tSec * tSec)]);
+      }
+    }
+    expect(m.tracks.filter((t) => t.status === 'active')).toHaveLength(1);
+    expect(births).toHaveLength(1);
+  });
+
   it('a weak detection can continue a track but not start one', () => {
     const m = new TrackManager();
     m.advance(0);

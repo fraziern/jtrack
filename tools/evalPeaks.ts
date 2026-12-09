@@ -133,6 +133,22 @@ list(
   'extra at (s)',
   result.extra.map((e) => e.tSec),
 );
+// A peak the app ignores as a low pass (a ball carried near the hand) never counts as a hit or a
+// miss, so a player never sees it: the extras that matter are the ones scoring counts.
+const scoredExtra = result.extra.filter((e) => e.outcome !== 'low');
+console.log(
+  `extra, ignored as low passes        ${String(result.extra.length - scoredExtra.length)}`,
+);
+console.log(
+  `extra, counted (hit, miss or off)   ${String(scoredExtra.length)}   precision of counted peaks ${(
+    (100 * result.matches.length) /
+    Math.max(1, result.matches.length + scoredExtra.length)
+  ).toFixed(1)}%`,
+);
+list(
+  'counted extra at (s)',
+  scoredExtra.map((e) => e.tSec),
+);
 const worst = [...result.matches].sort((a, b) => b.distPx - a.distPx).slice(0, 5);
 if (worst.length > 0) {
   console.log(

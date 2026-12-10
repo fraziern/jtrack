@@ -53,6 +53,8 @@ export interface RoundRecord {
   metronome?: { bpm: number; onTempo: number; fast: number; slow: number };
   /** Rounds saved before SPEC 8.2 have none. */
   analysis?: RoundAnalysis;
+  /** The Balls setting when the round began (SPEC 8.3); rounds saved before it have none. */
+  balls?: number;
 }
 
 export interface HistoryFile {
@@ -110,6 +112,8 @@ function parseRecord(v: unknown): RoundRecord | null {
   const m = v.metronome;
   if (isRecord(m) && count(m.bpm) && count(m.onTempo) && count(m.fast) && count(m.slow))
     record.metronome = { bpm: m.bpm, onTempo: m.onTempo, fast: m.fast, slow: m.slow };
+  if (typeof v.balls === 'number' && Number.isInteger(v.balls) && v.balls >= 1 && v.balls <= 9)
+    record.balls = v.balls;
   const analysis = parseAnalysis(v.analysis);
   if (analysis !== null) record.analysis = analysis;
   return record;

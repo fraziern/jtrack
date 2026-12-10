@@ -4,6 +4,7 @@ import { LoadSupersededError, type FrameSource, type VideoInfo } from './capture
 import { FrameStats } from './capture/frameStats';
 import { RoiClient } from './capture/roiClient';
 import { VideoFileSource } from './capture/videoFileSource';
+import { identityClassIds } from './detect/ballClasses';
 import { WorkerDetector } from './detect/workerDetector';
 import { DetectionController } from './ui/detectionController';
 import { detectorModels, trialModels } from './detect/models';
@@ -18,7 +19,13 @@ import {
   type TempoClass,
 } from './game/metronome';
 import { ArcadeTracker } from './game/arcade';
-import { BallCountWatch, ballCountText, parseBallCount, type BallCount } from './game/ballCount';
+import {
+  BallColorCounter,
+  BallCountWatch,
+  ballCountText,
+  parseBallCount,
+  type BallCount,
+} from './game/ballCount';
 import { dropSec } from './game/drop';
 import { ArcadePopups } from './ui/arcadePopups';
 import { SoundPack } from './ui/soundPack';
@@ -164,6 +171,8 @@ if (typeof PerformanceObserver !== 'undefined') {
 /** How many balls the player juggles (SPEC 7.1); the tracker and Match my throws use it. */
 let ballCount: BallCount = saved.ballCount;
 const ballCountWatch = new BallCountWatch();
+/** The colors the tracker follows during a round: the round's ball count (SPEC 8.3). */
+const ballColors = new BallColorCounter();
 let tracker = new TrackManager({
   expectedBalls: ballCount,
   onEvent: (e) => {
@@ -885,6 +894,7 @@ function recordRound(summary: StatsSummary): void {
     hits: summary.hits,
     throws: summary.scored,
     bestStreak: summary.bestStreak,
+    balls: ballColors.detected(ballCount),
     analysis: analyzeRound(
       roundThrows,
       Math.max(1, roundEndSec, ...roundThrows.map((t) => t.tSec)),
@@ -939,6 +949,7 @@ function beginDrill(): void {
   const seconds = drillSec();
   roundStartMs = performance.now();
   roundPlannedSec = seconds;
+  ballColors.reset();
   roundTimeline.reset();
   // Not if the pattern box was brought up during the countdown: the setup is being changed.
   if (autoCorrectToggle.checked && !boxToggle.checked) autoCorrector.arm();
@@ -1293,6 +1304,13 @@ scheduler.onFrame((frame) => {
   lastFrameSec = frame.mediaTimeSec;
   roundTimeline.advance(frame.mediaTimeSec, frame.discontinuity);
   tracker.advance(frame.mediaTimeSec);
+  if (roundRunning()) {
+    const confirmed = tracker.tracks.filter((t) => t.status === 'active' || t.status === 'dormant');
+    if (confirmed.some((t) => t.status === 'active'))
+      ballColors.observe(
+        confirmed.map((t) => t.classId).filter((id) => identityClassIds.includes(id)),
+      );
+  }
   trackLog.frame(frame.mediaTimeSec, tracker.tracks);
   const scored = scorePeaks(frame.mediaTimeSec);
   autoCorrectTargets(frame.mediaTimeSec);

@@ -344,8 +344,15 @@ body {
   margin: 0 0 8px;
 }
 
-.history-filter {
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
   margin: 0 0 10px;
+}
+
+.history-filter {
+  margin: 0;
 }
 
 .history-table {

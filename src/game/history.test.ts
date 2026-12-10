@@ -81,6 +81,18 @@ describe('parseHistory / serializeHistory', () => {
     expect(back[0]?.analysis).toEqual(analysis);
   });
 
+  it('round-trips the ball count and ignores a bad one', () => {
+    expect(parseHistory(serializeHistory([round({ balls: 4 })]))[0]?.balls).toBe(4);
+    const bad = JSON.stringify({
+      version: historyVersion,
+      records: [
+        { ...round(), balls: 'four' },
+        { ...round(), balls: 2.5 },
+      ],
+    });
+    expect(parseHistory(bad).map((x) => x.balls)).toEqual([undefined, undefined]);
+  });
+
   it('drops an analysis with a negative or fractional-bad count', () => {
     const analysis = {
       spreadTargetRadii: null,

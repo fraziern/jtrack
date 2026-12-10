@@ -62,3 +62,43 @@ export function ballCountText(tracked: number, expected: number): string {
   const word = diff < 0 ? `${String(-diff)} missing` : `${String(diff)} extra`;
   return `${String(tracked)} of ${String(expected)} balls (${word})`;
 }
+
+/** A round needs this many juggling frames with a color count before it is trusted. */
+export const minColorFrames = 30;
+
+/**
+ * Counts the balls of a round by their colors (SPEC 8.3): each frame, the number of different
+ * identity colors among the confirmed tracks. The round's count is the one seen on most frames,
+ * so a color that flickers for a frame or two (a ball read as another color, a stray track) does
+ * not change it. Pure: no DOM, no clock.
+ */
+export class BallColorCounter {
+  private readonly frames = new Map<number, number>();
+
+  /** @param classIds the identity class of each confirmed (active or held) track in this frame */
+  observe(classIds: readonly number[]): void {
+    const colors = new Set(classIds).size;
+    if (colors > 0) this.frames.set(colors, (this.frames.get(colors) ?? 0) + 1);
+  }
+
+  reset(): void {
+    this.frames.clear();
+  }
+
+  /**
+   * The ball count of the round: the color count seen on the most frames, kept to 3–5. With too
+   * few frames, or a most-seen count under 3 (balls missed, or two of one color), `fallback`.
+   */
+  detected(fallback: BallCount): BallCount {
+    let best = 0;
+    let bestFrames = 0;
+    for (const [colors, frames] of this.frames) {
+      if (frames > bestFrames || (frames === bestFrames && colors > best)) {
+        best = colors;
+        bestFrames = frames;
+      }
+    }
+    if (bestFrames < minColorFrames || best < 3) return fallback;
+    return best >= 5 ? 5 : best === 4 ? 4 : 3;
+  }
+}

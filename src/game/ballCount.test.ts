@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BallColorCounter,
   BallCountWatch,
   ballCountText,
   defaultBallCount,
@@ -65,5 +66,48 @@ describe('ballCountText', () => {
     expect(ballCountText(4, 5)).toBe('4 of 5 balls (1 missing)');
     expect(ballCountText(2, 5)).toBe('2 of 5 balls (3 missing)');
     expect(ballCountText(4, 3)).toBe('4 of 3 balls (1 extra)');
+  });
+});
+
+describe('BallColorCounter', () => {
+  const frames = (counter: BallColorCounter, colors: number[], n: number): void => {
+    for (let i = 0; i < n; i++) counter.observe(colors);
+  };
+
+  it('is the color count seen on most frames', () => {
+    const c = new BallColorCounter();
+    frames(c, [0, 1, 2, 4], 100);
+    frames(c, [0, 1, 2], 20); // a ball lost for a moment
+    frames(c, [0, 1, 2, 4, 5, 6], 5); // a stray color
+    expect(c.detected(3)).toBe(4);
+  });
+
+  it('counts a color once however many tracks have it', () => {
+    const c = new BallColorCounter();
+    frames(c, [0, 0, 1, 2], 60);
+    expect(c.detected(5)).toBe(3);
+  });
+
+  it('keeps to 3 to 5', () => {
+    const c = new BallColorCounter();
+    frames(c, [0, 1, 2, 4, 5, 6], 60);
+    expect(c.detected(3)).toBe(5);
+  });
+
+  it('uses the fallback with too few frames, too few colors, or nothing seen', () => {
+    const few = new BallColorCounter();
+    frames(few, [0, 1, 2, 4], 5);
+    expect(few.detected(3)).toBe(3);
+    const two = new BallColorCounter();
+    frames(two, [0, 1], 100);
+    expect(two.detected(4)).toBe(4);
+    expect(new BallColorCounter().detected(5)).toBe(5);
+  });
+
+  it('starts again after a reset', () => {
+    const c = new BallColorCounter();
+    frames(c, [0, 1, 2, 4], 60);
+    c.reset();
+    expect(c.detected(3)).toBe(3);
   });
 });

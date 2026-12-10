@@ -370,13 +370,38 @@ export function roundLengths(records: readonly RoundRecord[]): number[] {
 
 /** Fills `root` with the history: the totals and trend, a chart for each metric and the newest rounds. */
 export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]): void {
-  renderFiltered(root, records, null);
+  renderFiltered(root, records, { lengthSec: null, balls: null });
+}
+
+/** Which rounds the history shows: a round length and a ball count, each null for all. */
+export interface HistoryFilter {
+  lengthSec: number | null;
+  balls: number | null;
+}
+
+/** The ball counts in the history, fewest first; rounds saved before the count was kept have none. */
+export function ballCounts(records: readonly RoundRecord[]): number[] {
+  return [...new Set(records.flatMap((r) => (r.balls === undefined ? [] : [r.balls])))].sort(
+    (a, b) => a - b,
+  );
+}
+
+/** The rounds that pass the filter, in order. */
+export function filterRounds(
+  records: readonly RoundRecord[],
+  filter: HistoryFilter,
+): RoundRecord[] {
+  return records.filter(
+    (r) =>
+      (filter.lengthSec === null || r.plannedSec === filter.lengthSec) &&
+      (filter.balls === null || r.balls === filter.balls),
+  );
 }
 
 function renderFiltered(
   root: HTMLElement,
   all: readonly RoundRecord[],
-  lengthSec: number | null,
+  filter: HistoryFilter,
 ): void {
   root.replaceChildren();
   if (all.length === 0) {
@@ -384,21 +409,52 @@ function renderFiltered(
     return;
   }
   const lengths = roundLengths(all);
-  if (lengths.length > 1) {
+  const counts = ballCounts(all);
+  const pick = (
+    title: string,
+    allLabel: string,
+    options: [string, string][],
+    current: number | null,
+    apply: (value: number | null) => HistoryFilter,
+  ): void => {
     const label = el('label', undefined, 'row history-filter');
-    label.append(el('span', 'Show'));
+    label.append(el('span', title));
     const select = el('select');
-    select.setAttribute('aria-label', 'Which rounds to show');
-    select.append(new Option('All rounds', ''));
-    for (const l of lengths) select.append(new Option(lengthLabel(l), String(l)));
-    select.value = lengthSec === null ? '' : String(lengthSec);
+    select.setAttribute('aria-label', title);
+    select.append(new Option(allLabel, ''));
+    for (const [text, value] of options) select.append(new Option(text, value));
+    select.value = current === null ? '' : String(current);
     select.addEventListener('change', () => {
-      renderFiltered(root, all, select.value === '' ? null : Number(select.value));
+      renderFiltered(root, all, apply(select.value === '' ? null : Number(select.value)));
     });
     label.append(select);
-    root.append(label);
+    filters.append(label);
+  };
+  const filters = el('div', undefined, 'history-filters');
+  if (lengths.length > 1) {
+    pick(
+      'Length',
+      'All lengths',
+      lengths.map((l) => [lengthLabel(l), String(l)]),
+      filter.lengthSec,
+      (lengthSec) => ({ ...filter, lengthSec }),
+    );
   }
-  const records = lengthSec === null ? all : all.filter((r) => r.plannedSec === lengthSec);
+  if (counts.length > 0) {
+    pick(
+      'Balls',
+      'All',
+      counts.map((n) => [String(n), String(n)]),
+      filter.balls,
+      (balls) => ({ ...filter, balls }),
+    );
+  }
+  if (filters.childElementCount > 0) root.append(filters);
+  const records = filterRounds(all, filter);
+  if (records.length === 0) {
+    root.append(el('p', 'No rounds match.', 'muted'));
+    return;
+  }
   const summary = summarizeHistory(records);
   if (summary === null) return;
 
@@ -428,6 +484,7 @@ function renderFiltered(
   const columns: [string, string][] = [
     ['when', ''],
     ['length', ''],
+    ['balls', 'The Balls setting when the round began'],
     ['points', 'Points scored'],
     ['hit', 'Hits of the scored throws'],
     ['throws', 'Scored throws'],
@@ -463,6 +520,7 @@ function renderFiltered(
       r.plannedSec === 0
         ? `${formatClock(Math.round(r.durationSec))} (open)`
         : formatClock(r.plannedSec),
+      r.balls === undefined ? '–' : String(r.balls),
       String(r.points),
       `${String(r.hits)}/${String(r.throws)} ${pct(acc)}`,
       String(r.throws),

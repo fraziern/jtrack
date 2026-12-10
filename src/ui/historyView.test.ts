@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { chartScale, linePoints, roundLengths, sparklinePoints } from './historyView';
+import {
+  ballCounts,
+  chartScale,
+  filterRounds,
+  linePoints,
+  roundLengths,
+  sparklinePoints,
+} from './historyView';
 import type { RoundRecord } from '../game/history';
 
 describe('chartScale / linePoints', () => {
@@ -65,5 +72,32 @@ describe('sparklinePoints', () => {
     expect(sparklinePoints([10], 100, 40, 4)[0]?.[0]).toBe(50);
     const zeros = sparklinePoints([0, 0], 100, 40, 4);
     expect(zeros.every(([, y]) => y === 36)).toBe(true);
+  });
+});
+
+describe('ballCounts / filterRounds', () => {
+  const r = (plannedSec: number, balls?: number): RoundRecord => ({
+    endedAtMs: 1,
+    durationSec: plannedSec,
+    plannedSec,
+    points: 0,
+    hits: 0,
+    throws: 0,
+    bestStreak: 0,
+    ...(balls === undefined ? {} : { balls }),
+  });
+  const list = [r(60, 3), r(60, 4), r(120, 4), r(60)];
+
+  it('lists the ball counts kept, fewest first, ignoring rounds without one', () => {
+    expect(ballCounts(list)).toEqual([3, 4]);
+    expect(ballCounts([r(60)])).toEqual([]);
+  });
+
+  it('filters by length and by ball count, either or both', () => {
+    expect(filterRounds(list, { lengthSec: null, balls: null })).toHaveLength(4);
+    expect(filterRounds(list, { lengthSec: null, balls: 4 })).toHaveLength(2);
+    expect(filterRounds(list, { lengthSec: 60, balls: 4 })).toEqual([list[1]]);
+    expect(filterRounds(list, { lengthSec: 60, balls: null })).toHaveLength(3);
+    expect(filterRounds(list, { lengthSec: null, balls: 5 })).toEqual([]);
   });
 });

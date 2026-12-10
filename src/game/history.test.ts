@@ -81,6 +81,27 @@ describe('parseHistory / serializeHistory', () => {
     expect(back[0]?.analysis).toEqual(analysis);
   });
 
+  it('drops an analysis with a negative or fractional-bad count', () => {
+    const analysis = {
+      spreadTargetRadii: null,
+      spreadOwnRadii: null,
+      heightSdRadii: null,
+      widthSdRadii: null,
+      drops: -1,
+      dropsPerMin: null,
+      longestRun: 3,
+      meanRun: null,
+      bpm: null,
+      bpmSdPct: null,
+      activeFrac: null,
+      accuracyChange: null,
+      spreadChange: null,
+    };
+    const back = parseHistory(serializeHistory([round({ analysis })]));
+    expect(back).toHaveLength(1);
+    expect(back[0]?.analysis).toBeUndefined();
+  });
+
   it('drops a malformed analysis but keeps the round', () => {
     const text = JSON.stringify({
       version: historyVersion,

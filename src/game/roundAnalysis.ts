@@ -52,6 +52,7 @@ export function analyzeRound(throws: readonly RoundThrow[], endSec: number): Rou
     heightSdRadii: parts?.upRadii ?? null,
     widthSdRadii: parts?.outRadii ?? null,
     drops: drops.length,
+    // Over the whole round's time (the wait before the first throw included), unlike `activeFrac`.
     dropsPerMin: throws.length > 0 && endSec > 0 ? drops.length / (endSec / 60) : null,
     longestRun: runs.length > 0 ? Math.max(...runs) : 0,
     meanRun: mean(runs),

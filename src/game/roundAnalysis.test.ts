@@ -99,6 +99,11 @@ describe('analyzeRound', () => {
     expect(a.spreadChange).toBeGreaterThan(0.5);
   });
 
+  it('does not depend on the order of the throws', () => {
+    const throws = [...steady(1, 10), ...steady(8.5, 4)];
+    expect(analyzeRound([...throws].reverse(), 20)).toEqual(analyzeRound(throws, 20));
+  });
+
   it('leaves the change null when a third has too few throws', () => {
     const a = analyzeRound(steady(0, 2), 30);
     expect(a.accuracyChange).toBeNull();

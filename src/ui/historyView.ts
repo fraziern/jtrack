@@ -326,7 +326,7 @@ function lineChart(spec: ChartSpec, records: readonly RoundRecord[]): HTMLElemen
         'data-round': String(i),
       });
       const tip = svgNode('title', {});
-      tip.textContent = `round ${String(i + 1)}: ${fixed(line.values[i], spec.digits)}${spec.unit}`;
+      tip.textContent = `${roundDate(records[i])}: ${fixed(line.values[i], spec.digits)}${spec.unit}`;
       hit.append(tip);
       svg.append(dot, hit);
     });
@@ -349,6 +349,16 @@ function lineChart(spec: ChartSpec, records: readonly RoundRecord[]): HTMLElemen
   box.append(legend);
   return box;
 }
+
+const roundDate = (r: RoundRecord | undefined): string =>
+  r === undefined
+    ? ''
+    : new Date(r.endedAtMs).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
 
 const lengthLabel = (plannedSec: number): string =>
   plannedSec === 0 ? 'Untimed' : formatClock(plannedSec);

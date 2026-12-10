@@ -410,41 +410,46 @@ function renderFiltered(
   }
   const lengths = roundLengths(all);
   const counts = ballCounts(all);
-  const pick = (
+  const filters = el('div', undefined, 'history-filters');
+  /** A row of buttons, one pressed: "All" (null) or one of the values. */
+  const choices = (
     title: string,
-    allLabel: string,
-    options: [string, string][],
+    options: { text: string; value: number; enabled: boolean }[],
     current: number | null,
     apply: (value: number | null) => HistoryFilter,
   ): void => {
-    const label = el('label', undefined, 'row history-filter');
-    label.append(el('span', title));
-    const select = el('select');
-    select.setAttribute('aria-label', title);
-    select.append(new Option(allLabel, ''));
-    for (const [text, value] of options) select.append(new Option(text, value));
-    select.value = current === null ? '' : String(current);
-    select.addEventListener('change', () => {
-      renderFiltered(root, all, apply(select.value === '' ? null : Number(select.value)));
-    });
-    label.append(select);
-    filters.append(label);
+    const group = el('div', undefined, 'history-choice');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', title);
+    group.append(el('span', title, 'history-choice-title'));
+    const buttons: [string, number | null, boolean][] = [
+      ['All', null, true],
+      ...options.map((o): [string, number | null, boolean] => [o.text, o.value, o.enabled]),
+    ];
+    for (const [text, value, enabled] of buttons) {
+      const button = el('button', text);
+      button.type = 'button';
+      button.disabled = !enabled;
+      button.setAttribute('aria-pressed', String(value === current));
+      button.addEventListener('click', () => {
+        renderFiltered(root, all, apply(value));
+      });
+      group.append(button);
+    }
+    filters.append(group);
   };
-  const filters = el('div', undefined, 'history-filters');
   if (lengths.length > 1) {
-    pick(
+    choices(
       'Length',
-      'All lengths',
-      lengths.map((l) => [lengthLabel(l), String(l)]),
+      lengths.map((l) => ({ text: lengthLabel(l), value: l, enabled: true })),
       filter.lengthSec,
       (lengthSec) => ({ ...filter, lengthSec }),
     );
   }
   if (counts.length > 0) {
-    pick(
+    choices(
       'Balls',
-      'All',
-      counts.map((n) => [String(n), String(n)]),
+      [3, 4, 5].map((n) => ({ text: String(n), value: n, enabled: counts.includes(n) })),
       filter.balls,
       (balls) => ({ ...filter, balls }),
     );
@@ -458,21 +463,34 @@ function renderFiltered(
   const summary = summarizeHistory(records);
   if (summary === null) return;
 
-  const facts = el('dl', undefined, 'drill-rows mono');
-  const add = (label: string, value: string): void => {
-    facts.append(el('dt', label), el('dd', value));
+  const kpis = el('div', undefined, 'history-kpis');
+  const kpi = (label: string, value: string, note?: string): void => {
+    const tile = el('div', undefined, 'history-kpi');
+    tile.append(
+      el('span', value, 'history-kpi-value mono'),
+      el('span', label, 'history-kpi-label'),
+    );
+    if (note !== undefined) tile.append(el('span', note, 'history-kpi-note mono'));
+    kpis.append(tile);
   };
-  add('rounds', String(summary.rounds));
-  add('best', String(summary.bestPoints));
-  add('average', String(Math.round(summary.meanPoints)));
-  add('accuracy', pct(summary.meanAccuracy));
-  add(
-    'last 5 vs before',
-    summary.pointsTrend === null
-      ? '–'
-      : `${String(Math.round(summary.recentPoints))} (${signed(summary.pointsTrend)})`,
+  const analyzed = records.flatMap((r) => (r.analysis === undefined ? [] : [r.analysis]));
+  const dropRates = analyzed.flatMap((a) => (a.dropsPerMin === null ? [] : [a.dropsPerMin]));
+  const lowestDrops = dropRates.length > 0 ? Math.min(...dropRates) : null;
+  kpi('rounds', String(summary.rounds));
+  kpi('best points', String(summary.bestPoints));
+  kpi('average points', String(Math.round(summary.meanPoints)));
+  kpi('accuracy', pct(summary.meanAccuracy));
+  kpi(
+    'last 5 rounds',
+    String(Math.round(summary.recentPoints)),
+    summary.pointsTrend === null ? 'no trend yet' : `${signed(summary.pointsTrend)} vs before`,
   );
-  root.append(facts);
+  kpi(
+    'longest run',
+    analyzed.length > 0 ? String(Math.max(...analyzed.map((a) => a.longestRun))) : '–',
+  );
+  kpi('lowest drops per min', fixed(lowestDrops, 1));
+  root.append(kpis);
 
   const grid = el('div', undefined, 'history-charts');
   for (const spec of chartSpecs) grid.append(lineChart(spec, records));

@@ -243,24 +243,6 @@ body {
   display: none;
 }
 
-.history-dialog {
-  font-size: 2rem;
-}
-
-.history-dialog h2 {
-  font-size: 1.5rem;
-}
-
-.history-dialog .drill-rows {
-  max-width: 44rem;
-  font-size: 1.75rem;
-}
-
-.history-dialog button,
-.history-dialog select {
-  font-size: 1.5rem;
-}
-
 .history-chart {
   display: block;
   width: 100%;
@@ -295,8 +277,8 @@ body {
 
 .history-charts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(34rem, 1fr));
-  gap: 24px 32px;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 14px 24px;
   margin: 0 0 14px;
 }
 
@@ -305,7 +287,7 @@ body {
 }
 
 .history-figure figcaption {
-  font-size: 1.625rem;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 
@@ -318,7 +300,7 @@ body {
   flex-wrap: wrap;
   gap: 2px 10px;
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 0.75rem;
 }
 
 .history-key::before {
@@ -346,8 +328,8 @@ body {
 
 .history-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 12px;
   margin: 0 0 24px;
 }
 
@@ -360,18 +342,18 @@ body {
 }
 
 .history-kpi-value {
-  font-size: 4.5rem;
+  font-size: 2.25rem;
   font-weight: 600;
   line-height: 1.1;
 }
 
 .history-kpi-label {
-  font-size: 1.5rem;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 
 .history-kpi-note {
-  font-size: 1.5rem;
+  font-size: 0.75rem;
 }
 
 .history-choice {
@@ -406,7 +388,7 @@ body {
   width: 100%;
   margin: 0 0 18px;
   border-collapse: collapse;
-  font-size: 1.625rem;
+  font-size: 0.8125rem;
   text-align: right;
 }
 
@@ -1390,5 +1372,5 @@ body.drawer-shown .transport {
 
 .history-storage {
   margin: 0 0 16px;
-  font-size: 1.25rem;
+  font-size: 0.75rem;
 }

@@ -82,7 +82,7 @@ describe('persistence', () => {
 
   it('describes the storage in a line', async () => {
     expect(await storageStatus(manager(true, true))).toContain('kept by the browser');
-    expect(await storageStatus(manager(false, false))).toContain('may clear');
+    expect(await storageStatus(manager(false, false))).toContain('Use Export');
     expect(await storageStatus(manager(false, false))).toContain('2.0 MB');
     expect(await storageStatus(undefined)).toBe('');
   });

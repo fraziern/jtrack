@@ -153,7 +153,7 @@ export async function storageStatus(
     const persistent = await storage.persisted();
     const { usage } = await storage.estimate();
     const used = usage === undefined ? '' : ` Using ${(usage / 1_048_576).toFixed(1)} MB.`;
-    return `${persistent ? 'Saved on this device and kept by the browser.' : 'Saved on this device; the browser may clear it if space runs low.'}${used}`;
+    return `${persistent ? 'Saved on this device and kept by the browser.' : 'Saved on this device, but the browser may delete it if space runs low. Use Export now and then to keep a backup.'}${used}`;
   } catch {
     return '';
   }

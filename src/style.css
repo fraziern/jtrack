@@ -228,9 +228,23 @@ body {
 
 /* The round history card: wider, with a chart and a table. */
 .history-dialog {
-  width: min(56rem, calc(100% - 32px));
-  max-height: calc(100% - 32px);
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  transform: none;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
   overflow-y: auto;
+  text-align: left;
+}
+
+.history-dialog[hidden] {
+  display: none;
+}
+
+.history-dialog .drill-rows {
+  max-width: 24rem;
 }
 
 .history-chart {
@@ -267,8 +281,8 @@ body {
 
 .history-charts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 6px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  gap: 14px 24px;
   margin: 0 0 14px;
 }
 

@@ -42,6 +42,10 @@ Upload the contents of `dist/` to the web root, or to a subpath (see _Base path_
 | `.onnx` served as binary (`application/octet-stream`), not compressed twice     | Model download. Brotli/gzip are fine if the host sets `Content-Encoding` correctly.                                                                                                                                                                                                                                                                                                                   |
 | **Not required:** `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` | Only multithreaded WASM needs them. The app runs WASM single-threaded when the page isn't cross-origin isolated (step 1.3), and WebGPU doesn't need them. Setting `COOP: same-origin` + `COEP: require-corp` (or `credentialless`) should let the WASM fallback use several threads, but that is **untested** with this build. GitHub Pages can't set headers; there it simply stays single-threaded. |
 
+### Round history storage (SPEC 8.3)
+
+Rounds are kept in the visitor's own browser (IndexedDB, database `juggle-targets`), and nothing is sent to the server, so hosting needs nothing extra. The browser is asked to keep the data (`navigator.storage.persist()`, which also needs HTTPS or `localhost`); the data is per origin, so serving the app from a different address or base path starts an empty history (Export and Import move it). A hosted instance stores no visitor data.
+
 ### Base path
 
 The build assumes the site is served from `/`. To serve from a subpath (e.g. `https://user.github.io/jtrack/`), build with `npm run build -- --base=/jtrack/` (keeps the type-check). Code must build asset URLs, including the models, from `import.meta.env.BASE_URL`, not `/`.

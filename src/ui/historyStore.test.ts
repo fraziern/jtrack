@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoundRecord } from '../game/history';
-import { historyKey, loadHistory, saveHistory } from './historyStore';
+import { clearLegacyHistory, historyKey, loadHistory, saveHistory } from './historyStore';
 
 const round: RoundRecord = {
   endedAtMs: 1_700_000_000_000,
@@ -34,6 +34,20 @@ describe('historyStore', () => {
         },
       }),
     ).toEqual([]);
+  });
+
+  it('removes the old copy, and ignores a storage that refuses', () => {
+    const removed: string[] = [];
+    clearLegacyHistory({ removeItem: (key) => removed.push(key) });
+    expect(removed).toEqual([historyKey]);
+    expect(() => {
+      clearLegacyHistory({
+        removeItem: () => {
+          throw new Error('blocked');
+        },
+      });
+      clearLegacyHistory(null);
+    }).not.toThrow();
   });
 
   it('ignores a full or blocked storage when saving', () => {

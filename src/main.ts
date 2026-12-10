@@ -63,7 +63,7 @@ import {
   suggestSetup,
 } from './game/practice';
 import { drillLabel, drillLengthsSec, formatClock, parseDrillSec } from './game/drill';
-import { addRecord, type RoundRecord } from './game/history';
+import { addRecord, maxRecords, type RoundRecord } from './game/history';
 import { analyzeRound } from './game/roundAnalysis';
 import { RoundTimeline, roundThrow, type RoundThrow } from './game/roundLog';
 import { Dashboard } from './ui/dashboard/dashboardView';
@@ -73,7 +73,9 @@ import { Toast } from './ui/toast';
 import { drawApexMarks, drawCountdown } from './ui/practiceOverlay';
 import { AudioFeedback } from './ui/audioFeedback';
 import { drawFeedback } from './ui/feedbackOverlay';
-import { loadHistory, saveHistory } from './ui/historyStore';
+import { clearLegacyHistory, loadHistory, saveHistory } from './ui/historyStore';
+import { RoundStore, requestPersistence, storageStatus } from './ui/roundStore';
+import { parseExport, serializeExport, type RoundDetail } from './game/roundDetail';
 import { registerOfflineSupport } from './ui/offline';
 import { renderHistory } from './ui/historyView';
 import {
@@ -274,19 +276,81 @@ function closeHistory(): void {
   historyDialog.hidden = true;
   historyButton.focus();
 }
+const historyStorageEl = byId('history-storage', HTMLElement);
+/** Fills the history dialog: the rounds, and a line on whether the browser keeps them. */
+function showHistory(): void {
+  renderHistory(byId('history-body', HTMLElement), history, {
+    hasDetail: (r) => detailIds.has(r.endedAtMs),
+    open: (r) => {
+      void openPastRound(r);
+    },
+  });
+  void storageStatus().then((text) => {
+    historyStorageEl.textContent = text;
+  });
+}
 historyButton.addEventListener('click', () => {
-  renderHistory(byId('history-body', HTMLElement), history);
+  showHistory();
   historyDialog.hidden = false;
   byId('history-close', HTMLButtonElement).focus(); // so the keyboard can reach the card
 });
 byId('history-close', HTMLButtonElement).addEventListener('click', closeHistory);
 byId('history-clear', HTMLButtonElement).addEventListener('click', () => {
-  if (history.length === 0 || !window.confirm('Delete all saved rounds?')) return;
+  if (
+    history.length === 0 ||
+    !window.confirm('Delete all saved rounds, with their saved dashboards?')
+  )
+    return;
   history = [];
+  detailIds = new Set();
   saveHistory(history);
-  syncHistoryButton();
-  closeHistory(); // nothing left to show
-  renderHistory(byId('history-body', HTMLElement), history);
+  clearLegacyHistory();
+  void roundStore?.clear();
+  showHistory(); // nothing left: the card says so, and still offers Import
+});
+byId('history-export', HTMLButtonElement).addEventListener('click', () => {
+  void (async () => {
+    const rounds = roundStore
+      ? await roundStore.exportAll()
+      : history.map((record) => ({ record, detail: null }));
+    if (rounds.length === 0) {
+      toast.show('No rounds to export yet');
+      return;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    downloadTextFile(`jtrack-history-${day}.json`, serializeExport(rounds), 'application/json');
+  })();
+});
+const historyImportInput = byId('history-import-input', HTMLInputElement);
+byId('history-import', HTMLButtonElement).addEventListener('click', () => {
+  historyImportInput.click();
+});
+historyImportInput.addEventListener('change', () => {
+  const file = historyImportInput.files?.[0];
+  historyImportInput.value = ''; // so the same file can be chosen again
+  if (file === undefined) return;
+  void (async () => {
+    const rounds = parseExport(await file.text());
+    if (rounds.length === 0) {
+      toast.show('That file has no rounds JTrack can read');
+      return;
+    }
+    const known = new Set(history.map((r) => r.endedAtMs));
+    const fresh = rounds.filter((r) => !known.has(r.record.endedAtMs));
+    for (const round of fresh) {
+      if (roundStore) await roundStore.put(round);
+      if (round.detail !== null) detailIds.add(round.record.endedAtMs);
+    }
+    history = [...history, ...fresh.map((r) => r.record)]
+      .sort((a, b) => a.endedAtMs - b.endedAtMs)
+      .slice(-maxRecords);
+    if (!roundStore) saveHistory(history);
+    showHistory();
+    const same = rounds.length - fresh.length;
+    toast.show(
+      `Imported ${String(fresh.length)} round${fresh.length === 1 ? '' : 's'}${same > 0 ? `, ${String(same)} already here` : ''}`,
+    );
+  })();
 });
 historyDialog.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeHistory();
@@ -878,13 +942,41 @@ function syncStartButton(): void {
 /** The length the round was set to, 0 for an untimed run. */
 let roundPlannedSec = 0;
 /** The saved rounds (SPEC 5.6), oldest first. */
-let history = loadHistory();
-/** The history button works once there is a round to show. */
-function syncHistoryButton(): void {
-  historyButton.disabled = history.length === 0;
+let history: RoundRecord[] = [];
+/** The saved rounds' store (SPEC 8.3), or null when IndexedDB is not available. */
+let roundStore: RoundStore | null = null;
+/** The rounds whose throws, arcs and still were kept, so their dashboards can be opened again. */
+let detailIds = new Set<number>();
+/**
+ * Opens the store and loads the history. Rounds an older version kept in `localStorage` move into
+ * it. Without IndexedDB the history stays in `localStorage` as before.
+ */
+async function initHistory(): Promise<void> {
+  const legacy = loadHistory();
+  roundStore = await RoundStore.open();
+  if (roundStore === null) {
+    history = legacy;
+    return;
+  }
+  try {
+    if (legacy.length > 0) {
+      const known = new Set((await roundStore.loadAll()).records.map((r) => r.endedAtMs));
+      for (const record of legacy) {
+        if (!known.has(record.endedAtMs)) await roundStore.put({ record, detail: null });
+      }
+      clearLegacyHistory(); // only once every round is in the new store
+    }
+    const all = await roundStore.loadAll();
+    history = all.records;
+    detailIds = all.withDetail;
+    void requestPersistence();
+  } catch {
+    roundStore = null; // keep what the old store had
+    history = legacy;
+  }
 }
-syncHistoryButton();
-function recordRound(summary: StatsSummary): void {
+void initHistory();
+function recordRound(summary: StatsSummary, detail: RoundDetail): void {
   if (summary.scored === 0) return; // nothing was thrown: nothing to keep
   const record: RoundRecord = {
     endedAtMs: Date.now(), // labels the record only; no physics uses it
@@ -911,8 +1003,15 @@ function recordRound(summary: StatsSummary): void {
       : {}),
   };
   history = addRecord(history, record);
-  saveHistory(history);
-  syncHistoryButton();
+  if (roundStore === null) {
+    saveHistory(history);
+    return;
+  }
+  detailIds.add(record.endedAtMs);
+  void roundStore.put({ record, detail }).catch(() => {
+    toast.show('This round could not be saved on the device');
+  });
+  void requestPersistence();
 }
 function showDrillSummary(): void {
   drillEndTimer = null;
@@ -920,30 +1019,56 @@ function showDrillSummary(): void {
   if (autoLog) void saveRoundLog();
   const summary = summarize(stats);
   const earlier = history; // before this round joins it
-  recordRound(summary);
   const video = activeSource?.video;
-  drillSummaryEl.hidden = false; // first: the charts are drawn at their size on screen
-  dashboard.show({
-    throws: roundThrows,
-    endSec: roundEndSec,
-    durationSec: roundTotalSec,
-    plannedSec: roundPlannedSec,
-    history: earlier,
-    summary,
+  const detail: RoundDetail = {
+    throws: [...roundThrows],
+    endSec: Math.max(1, roundEndSec, ...roundThrows.map((t) => t.tSec)),
     mode: scoreModeNow(),
     mirrored: videoCanvas.mirrored,
     targets: targets.circles,
-    frame: roundStill ?? {
-      widthPx: video?.videoWidth || canvas.width,
-      heightPx: video?.videoHeight || canvas.height,
+    frame: {
+      widthPx: roundStill?.widthPx ?? (video?.videoWidth || canvas.width),
+      heightPx: roundStill?.heightPx ?? (video?.videoHeight || canvas.height),
     },
     stillUrl: roundStill?.canvas.toDataURL('image/jpeg', 0.85) ?? null,
     arcs: arcStore.counted(),
+    summary,
     ...(roundBpm > 0 ? { metronomeBpm: roundBpm } : {}),
+  };
+  recordRound(summary, detail);
+  drillSummaryEl.hidden = false; // first: the charts are drawn at their size on screen
+  dashboard.show({
+    ...detail,
+    durationSec: roundTotalSec,
+    plannedSec: roundPlannedSec,
+    history: earlier,
   });
   roundStill = null; // the dashboard holds its own copy
-  byId('drill-again', HTMLButtonElement).focus(); // so the keyboard can reach the dashboard
+  dashAgain.focus(); // so the keyboard can reach the dashboard
   videoCanvas.draw();
+}
+/** A saved round's dashboard is open (from Round history), not the one that just ended. */
+let viewingPast = false;
+const dashTitle = byId('dashboard-title', HTMLElement);
+const dashAgain = byId('drill-again', HTMLButtonElement);
+/** Opens a saved round's dashboard again (SPEC 8.3). */
+async function openPastRound(record: RoundRecord): Promise<void> {
+  const detail = (await roundStore?.getDetail(record.endedAtMs)) ?? null;
+  if (detail === null) {
+    toast.show('This round’s dashboard was not kept');
+    return;
+  }
+  viewingPast = true;
+  dashTitle.textContent = `Round of ${new Date(record.endedAtMs).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+  dashAgain.hidden = true;
+  drillSummaryEl.hidden = false; // first: the charts are drawn at their size on screen
+  dashboard.show({
+    ...detail,
+    durationSec: record.durationSec,
+    plannedSec: record.plannedSec,
+    history: history.filter((r) => r.endedAtMs < record.endedAtMs),
+  });
+  byId('drill-close', HTMLButtonElement).focus();
 }
 function beginDrill(): void {
   const seconds = drillSec();
@@ -986,11 +1111,21 @@ function beginDrill(): void {
   step();
   drillTimerId = setInterval(step, 100);
 }
-byId('drill-again', HTMLButtonElement).addEventListener('click', () => {
+dashAgain.addEventListener('click', () => {
   cancelDrill();
   startScoring();
 });
 function closeDrill(): void {
+  if (viewingPast) {
+    // Back to Round history: the round just played, if any, is not touched.
+    viewingPast = false;
+    dashTitle.textContent = 'Round complete';
+    dashAgain.hidden = false;
+    drillSummaryEl.hidden = true;
+    dashboard.clear();
+    byId('history-close', HTMLButtonElement).focus();
+    return;
+  }
   cancelDrill();
   resetStats();
 }
@@ -1004,8 +1139,8 @@ window.addEventListener(
     if (e.key === 'Escape') {
       closeDrill();
     } else if (e.key === 'Tab') {
-      const again = byId('drill-again', HTMLButtonElement);
-      (document.activeElement === again ? byId('drill-close', HTMLButtonElement) : again).focus();
+      const close = byId('drill-close', HTMLButtonElement);
+      (document.activeElement === dashAgain || dashAgain.hidden ? close : dashAgain).focus();
     } else if (e.code !== 'Space' || e.target instanceof HTMLButtonElement) {
       return;
     }

@@ -32,7 +32,23 @@
       >
         <h2>Round history</h2>
         <div id="history-body"></div>
+        <p id="history-storage" class="muted history-storage"></p>
+        <input id="history-import-input" type="file" accept="application/json,.json" hidden />
         <div class="buttons">
+          <button
+            id="history-export"
+            type="button"
+            title="Save every round, with its saved dashboard, as a file (made on this device; nothing is sent anywhere)"
+          >
+            Export
+          </button>
+          <button
+            id="history-import"
+            type="button"
+            title="Add the rounds from an exported file (rounds already here are skipped)"
+          >
+            Import…
+          </button>
           <button id="history-clear" type="button">Clear history</button>
           <button id="history-close" type="button" class="primary">Close</button>
         </div>
@@ -56,7 +72,7 @@
       hidden
     >
       <header class="dash-header">
-        <h2>Round complete</h2>
+        <h2 id="dashboard-title">Round complete</h2>
         <div class="buttons">
           <button id="drill-again" type="button" class="primary">Again</button>
           <button id="drill-close" type="button">Close</button>
@@ -109,8 +125,7 @@
         <button
           id="history-button"
           type="button"
-          title="Your finished rounds: totals, trend, chart and a list (none saved yet disables it)"
-          disabled
+          title="Your finished rounds: key numbers, charts for each metric and a list; reopen a round's dashboard, export or import"
         >
           Round history…
         </button>

@@ -5,7 +5,7 @@
  */
 export const historyVersion = 1;
 /** The most rounds kept; the oldest are dropped. */
-export const maxRecords = 200;
+export const maxRecords = 1000;
 
 /**
  * What a round's throws say about consistency and endurance (SPEC 8.2), worked out when the round
@@ -94,7 +94,7 @@ function parseAnalysis(v: unknown): RoundAnalysis | null {
   return out as unknown as RoundAnalysis;
 }
 
-function parseRecord(v: unknown): RoundRecord | null {
+export function parseRound(v: unknown): RoundRecord | null {
   if (!isRecord(v)) return null;
   const { endedAtMs, durationSec, plannedSec, points, hits, throws, bestStreak } = v;
   if (!count(endedAtMs) || !count(durationSec) || !count(plannedSec)) return null;
@@ -131,7 +131,7 @@ export function parseHistory(text: string | null): RoundRecord[] {
   if (!isRecord(raw) || raw.version !== historyVersion || !Array.isArray(raw.records)) return [];
   const records: RoundRecord[] = [];
   for (const item of raw.records as unknown[]) {
-    const record = parseRecord(item);
+    const record = parseRound(item);
     if (record !== null) records.push(record);
   }
   return records.slice(-maxRecords);

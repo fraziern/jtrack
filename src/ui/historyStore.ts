@@ -32,3 +32,14 @@ function safeStorage(): Storage | null {
     return null; // access itself can throw when storage is blocked
   }
 }
+
+/** Removes the old `localStorage` copy of the history, once the rounds are in IndexedDB (SPEC 8.3). */
+export function clearLegacyHistory(
+  storage: Pick<Storage, 'removeItem'> | null = safeStorage(),
+): void {
+  try {
+    storage?.removeItem(historyKey);
+  } catch {
+    // Left in place: the next start finds the rounds already stored and removes it then.
+  }
+}

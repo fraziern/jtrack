@@ -369,8 +369,19 @@ export function roundLengths(records: readonly RoundRecord[]): number[] {
 }
 
 /** Fills `root` with the history: the totals and trend, a chart for each metric and the newest rounds. */
-export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]): void {
-  renderFiltered(root, records, { lengthSec: null, balls: null });
+export function renderHistory(
+  root: HTMLElement,
+  records: readonly RoundRecord[],
+  past: PastRounds | null = null,
+): void {
+  renderFiltered(root, records, { lengthSec: null, balls: null }, past);
+}
+
+/** Reopening a saved round's dashboard (SPEC 8.3). */
+export interface PastRounds {
+  /** Whether the round's throws, arcs and still were kept. */
+  hasDetail: (record: RoundRecord) => boolean;
+  open: (record: RoundRecord) => void;
 }
 
 /** Which rounds the history shows: a round length and a ball count, each null for all. */
@@ -402,6 +413,7 @@ function renderFiltered(
   root: HTMLElement,
   all: readonly RoundRecord[],
   filter: HistoryFilter,
+  past: PastRounds | null,
 ): void {
   root.replaceChildren();
   if (all.length === 0) {
@@ -432,7 +444,7 @@ function renderFiltered(
       button.disabled = !enabled;
       button.setAttribute('aria-pressed', String(value === current));
       button.addEventListener('click', () => {
-        renderFiltered(root, all, apply(value));
+        renderFiltered(root, all, apply(value), past);
       });
       group.append(button);
     }
@@ -513,6 +525,7 @@ function renderFiltered(
     ['spread', 'Typical distance of a peak from its target, in target radii'],
     ['own', 'How tightly the peaks cluster, in target radii, wherever the targets are'],
     ['on tempo', 'Throws on the metronome’s tempo'],
+    ['', ''],
   ];
   for (const [h, hint] of columns) {
     const th = el('th', h);
@@ -554,6 +567,16 @@ function renderFiltered(
         : `${String(r.metronome.onTempo)}/${String(r.throws)} at ${String(r.metronome.bpm)}`,
     ];
     for (const c of cells) row.insertCell().textContent = c;
+    const openCell = row.insertCell();
+    if (past?.hasDetail(r) === true) {
+      const open = el('button', 'Open');
+      open.type = 'button';
+      open.title = 'Show this round’s dashboard again';
+      open.addEventListener('click', () => {
+        past.open(r);
+      });
+      openCell.append(open);
+    }
   }
   wrap.append(table);
   root.append(wrap);

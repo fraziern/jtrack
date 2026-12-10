@@ -75,7 +75,12 @@ import { AudioFeedback } from './ui/audioFeedback';
 import { drawFeedback } from './ui/feedbackOverlay';
 import { clearLegacyHistory, loadHistory, saveHistory } from './ui/historyStore';
 import { RoundStore, requestPersistence, storageStatus } from './ui/roundStore';
-import { parseExport, serializeExport, type RoundDetail } from './game/roundDetail';
+import {
+  parseExport,
+  serializeExport,
+  type RoundDetail,
+  type StoredRound,
+} from './game/roundDetail';
 import { registerOfflineSupport } from './ui/offline';
 import { renderHistory } from './ui/historyView';
 import {
@@ -290,9 +295,11 @@ function showHistory(): void {
   });
 }
 historyButton.addEventListener('click', () => {
-  showHistory();
-  historyDialog.hidden = false;
-  byId('history-close', HTMLButtonElement).focus(); // so the keyboard can reach the card
+  void historyReady.then(() => {
+    showHistory();
+    historyDialog.hidden = false;
+    byId('history-close', HTMLButtonElement).focus(); // so the keyboard can reach the card
+  });
 });
 byId('history-close', HTMLButtonElement).addEventListener('click', closeHistory);
 byId('history-clear', HTMLButtonElement).addEventListener('click', () => {
@@ -305,20 +312,27 @@ byId('history-clear', HTMLButtonElement).addEventListener('click', () => {
   detailIds = new Set();
   saveHistory(history);
   clearLegacyHistory();
-  void roundStore?.clear();
+  void roundStore?.clear().catch(() => {
+    toast.show('The saved rounds could not be deleted from the device');
+  });
   showHistory(); // nothing left: the card says so, and still offers Import
 });
 byId('history-export', HTMLButtonElement).addEventListener('click', () => {
   void (async () => {
-    const rounds = roundStore
-      ? await roundStore.exportAll()
-      : history.map((record) => ({ record, detail: null }));
-    if (rounds.length === 0) {
-      toast.show('No rounds to export yet');
-      return;
+    try {
+      await historyReady;
+      const rounds = roundStore
+        ? await roundStore.exportAll()
+        : history.map((record) => ({ record, detail: null }));
+      if (rounds.length === 0) {
+        toast.show('No rounds to export yet');
+        return;
+      }
+      const day = new Date().toISOString().slice(0, 10);
+      downloadTextFile(`jtrack-history-${day}.json`, serializeExport(rounds), 'application/json');
+    } catch {
+      toast.show('The history could not be exported');
     }
-    const day = new Date().toISOString().slice(0, 10);
-    downloadTextFile(`jtrack-history-${day}.json`, serializeExport(rounds), 'application/json');
   })();
 });
 const historyImportInput = byId('history-import-input', HTMLInputElement);
@@ -330,26 +344,40 @@ historyImportInput.addEventListener('change', () => {
   historyImportInput.value = ''; // so the same file can be chosen again
   if (file === undefined) return;
   void (async () => {
-    const rounds = parseExport(await file.text());
-    if (rounds.length === 0) {
-      toast.show('That file has no rounds JTrack can read');
-      return;
+    try {
+      await historyReady;
+      const rounds = parseExport(await file.text());
+      if (rounds.length === 0) {
+        toast.show('That file has no rounds JTrack can read');
+        return;
+      }
+      const known = new Set(history.map((r) => r.endedAtMs));
+      const fresh = rounds.filter((r) => !known.has(r.record.endedAtMs));
+      // The newest rounds up to the limit stay: older imports past it are not saved at all.
+      const merged = [...history.map((record) => ({ record })), ...fresh]
+        .sort((x, y) => x.record.endedAtMs - y.record.endedAtMs)
+        .slice(-maxRecords);
+      const kept = new Set(merged.map((r) => r.record.endedAtMs));
+      const added = fresh.filter((r) => kept.has(r.record.endedAtMs));
+      if (roundStore) {
+        for (const round of added) await roundStore.put(round);
+      }
+      history = merged.map((r) => r.record);
+      detailIds = new Set(
+        [
+          ...detailIds,
+          ...added.flatMap((r) => (r.detail === null ? [] : [r.record.endedAtMs])),
+        ].filter((id) => kept.has(id)),
+      );
+      if (!roundStore) saveHistory(history);
+      showHistory();
+      const same = rounds.length - fresh.length;
+      toast.show(
+        `Imported ${String(added.length)} round${added.length === 1 ? '' : 's'}${same > 0 ? `, ${String(same)} already here` : ''}`,
+      );
+    } catch {
+      toast.show('The rounds could not be imported');
     }
-    const known = new Set(history.map((r) => r.endedAtMs));
-    const fresh = rounds.filter((r) => !known.has(r.record.endedAtMs));
-    for (const round of fresh) {
-      if (roundStore) await roundStore.put(round);
-      if (round.detail !== null) detailIds.add(round.record.endedAtMs);
-    }
-    history = [...history, ...fresh.map((r) => r.record)]
-      .sort((a, b) => a.endedAtMs - b.endedAtMs)
-      .slice(-maxRecords);
-    if (!roundStore) saveHistory(history);
-    showHistory();
-    const same = rounds.length - fresh.length;
-    toast.show(
-      `Imported ${String(fresh.length)} round${fresh.length === 1 ? '' : 's'}${same > 0 ? `, ${String(same)} already here` : ''}`,
-    );
   })();
 });
 historyDialog.addEventListener('keydown', (e) => {
@@ -953,29 +981,61 @@ let detailIds = new Set<number>();
  */
 async function initHistory(): Promise<void> {
   const legacy = loadHistory();
-  roundStore = await RoundStore.open();
-  if (roundStore === null) {
-    history = legacy;
-    return;
-  }
   try {
-    if (legacy.length > 0) {
-      const known = new Set((await roundStore.loadAll()).records.map((r) => r.endedAtMs));
-      for (const record of legacy) {
-        if (!known.has(record.endedAtMs)) await roundStore.put({ record, detail: null });
+    roundStore = await RoundStore.open();
+    if (roundStore === null) {
+      history = legacy;
+    } else {
+      if (legacy.length > 0) {
+        const known = new Set((await roundStore.loadAll()).records.map((r) => r.endedAtMs));
+        for (const record of legacy) {
+          if (!known.has(record.endedAtMs)) await roundStore.put({ record, detail: null });
+        }
+        clearLegacyHistory(); // only once every round is in the new store
       }
-      clearLegacyHistory(); // only once every round is in the new store
+      const all = await roundStore.loadAll();
+      history = all.records;
+      detailIds = all.withDetail;
+      void requestPersistence();
     }
-    const all = await roundStore.loadAll();
-    history = all.records;
-    detailIds = all.withDetail;
-    void requestPersistence();
   } catch {
     roundStore = null; // keep what the old store had
     history = legacy;
   }
+  historyLoaded = true;
+  // A round that finished while this was loading: it is in the list, now it goes to the store too.
+  for (const round of earlyRounds.splice(0)) {
+    if (!history.some((r) => r.endedAtMs === round.record.endedAtMs)) {
+      history = addRecord(history, round.record);
+    }
+    persistRound(round);
+  }
 }
-void initHistory();
+/** The history is loaded (rounds finished before that wait in `earlyRounds`). */
+let historyLoaded = false;
+const earlyRounds: StoredRound[] = [];
+const historyReady = initHistory();
+/** Saves a finished round on the device. */
+function persistRound(round: StoredRound): void {
+  if (!historyLoaded) {
+    earlyRounds.push(round);
+    return;
+  }
+  const store = roundStore;
+  if (store === null) {
+    saveHistory(history);
+    return;
+  }
+  void store
+    .put(round)
+    .then(() => {
+      if (round.detail !== null) detailIds.add(round.record.endedAtMs);
+    })
+    .catch(() => {
+      toast.show('This round could not be saved on the device');
+    });
+  void requestPersistence();
+}
 function recordRound(summary: StatsSummary, detail: RoundDetail): void {
   if (summary.scored === 0) return; // nothing was thrown: nothing to keep
   const record: RoundRecord = {
@@ -1003,15 +1063,7 @@ function recordRound(summary: StatsSummary, detail: RoundDetail): void {
       : {}),
   };
   history = addRecord(history, record);
-  if (roundStore === null) {
-    saveHistory(history);
-    return;
-  }
-  detailIds.add(record.endedAtMs);
-  void roundStore.put({ record, detail }).catch(() => {
-    toast.show('This round could not be saved on the device');
-  });
-  void requestPersistence();
+  persistRound({ record, detail });
 }
 function showDrillSummary(): void {
   drillEndTimer = null;
@@ -1053,21 +1105,33 @@ const dashTitle = byId('dashboard-title', HTMLElement);
 const dashAgain = byId('drill-again', HTMLButtonElement);
 /** Opens a saved round's dashboard again (SPEC 8.3). */
 async function openPastRound(record: RoundRecord): Promise<void> {
-  const detail = (await roundStore?.getDetail(record.endedAtMs)) ?? null;
+  let detail: RoundDetail | null;
+  try {
+    detail = (await roundStore?.getDetail(record.endedAtMs)) ?? null;
+  } catch {
+    detail = null;
+  }
   if (detail === null) {
     toast.show('This round’s dashboard was not kept');
+    return;
+  }
+  drillSummaryEl.hidden = false; // first: the charts are drawn at their size on screen
+  try {
+    dashboard.show({
+      ...detail,
+      durationSec: record.durationSec,
+      plannedSec: record.plannedSec,
+      history: history.filter((r) => r.endedAtMs < record.endedAtMs),
+    });
+  } catch {
+    drillSummaryEl.hidden = true; // a saved round that cannot be drawn leaves nothing half open
+    dashboard.clear();
+    toast.show('This round’s dashboard could not be shown');
     return;
   }
   viewingPast = true;
   dashTitle.textContent = `Round of ${new Date(record.endedAtMs).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
   dashAgain.hidden = true;
-  drillSummaryEl.hidden = false; // first: the charts are drawn at their size on screen
-  dashboard.show({
-    ...detail,
-    durationSec: record.durationSec,
-    plannedSec: record.plannedSec,
-    history: history.filter((r) => r.endedAtMs < record.endedAtMs),
-  });
   byId('drill-close', HTMLButtonElement).focus();
 }
 function beginDrill(): void {

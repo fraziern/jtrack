@@ -18,6 +18,18 @@ describe('parseDetail', () => {
     expect(parseDetail({ ...sampleDetail(), targets: { left: {}, right: {} } })).toBeNull();
   });
 
+  it('rejects a summary or frame the dashboard would choke on', () => {
+    const d = sampleDetail();
+    expect(parseDetail({ ...d, summary: { ...d.summary, meanScore: undefined } })).toBeNull();
+    expect(parseDetail({ ...d, summary: { ...d.summary, left: { scored: 1 } } })).toBeNull();
+    expect(parseDetail({ ...d, frame: { widthPx: 0, heightPx: 480 } })).toBeNull();
+    expect(
+      parseDetail({ ...d, targets: { ...d.targets, left: { xPx: 1, yPx: 1, radiusPx: 0 } } }),
+    ).toBeNull();
+    expect(parseDetail({ ...d, stillUrl: 'javascript:alert(1)' })).toBeNull();
+    expect(parseDetail({ ...d, stillUrl: 'data:image/jpeg;base64,AAAA' })).not.toBeNull();
+  });
+
   it('accepts no targets and no still', () => {
     expect(parseDetail({ ...sampleDetail(), targets: null, stillUrl: null })).not.toBeNull();
   });

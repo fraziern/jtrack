@@ -48,7 +48,31 @@ const isThrow = (v: unknown): boolean =>
   num(v.upRadii) &&
   num(v.outRadii);
 
-const isCircle = (v: unknown): boolean => isObj(v) && num(v.xPx) && num(v.yPx) && num(v.radiusPx);
+const isCircle = (v: unknown): boolean =>
+  isObj(v) && num(v.xPx) && num(v.yPx) && num(v.radiusPx) && v.radiusPx > 0;
+
+const maybeNum = (v: unknown): boolean => v === null || num(v);
+
+const isSide = (v: unknown): boolean =>
+  isObj(v) && num(v.scored) && num(v.hits) && num(v.score) && maybeNum(v.accuracy);
+
+/** Every field of a `StatsSummary`: the dashboard reads them all. */
+const isSummary = (v: unknown): boolean =>
+  isObj(v) &&
+  [
+    v.scored,
+    v.hits,
+    v.misses,
+    v.totalScore,
+    v.streak,
+    v.bestStreak,
+    v.onTempo,
+    v.fast,
+    v.slow,
+  ].every(num) &&
+  [v.accuracy, v.meanScore, v.heightStdPx, v.heightBiasPx].every(maybeNum) &&
+  isSide(v.left) &&
+  isSide(v.right);
 
 const isPoint = (v: unknown): boolean => isObj(v) && num(v.xPx) && num(v.yPx);
 
@@ -74,11 +98,16 @@ export function parseDetail(v: unknown): RoundDetail | null {
   if (!num(v.endSec) || (v.mode !== 'points' && v.mode !== 'hits')) return null;
   if (typeof v.mirrored !== 'boolean') return null;
   if (!isObj(frame) || !num(frame.widthPx) || !num(frame.heightPx)) return null;
+  if (frame.widthPx <= 0 || frame.heightPx <= 0) return null;
   if (targets !== null && !(isObj(targets) && isCircle(targets.left) && isCircle(targets.right)))
     return null;
-  if (v.stillUrl !== null && typeof v.stillUrl !== 'string') return null;
-  if (!isObj(summary) || !num(summary.scored) || !num(summary.totalScore)) return null;
-  if (!isObj(summary.left) || !isObj(summary.right)) return null;
+  if (
+    v.stillUrl !== null &&
+    !(typeof v.stillUrl === 'string' && v.stillUrl.startsWith('data:image/'))
+  )
+    return null;
+  if (v.metronomeBpm !== undefined && !num(v.metronomeBpm)) return null;
+  if (!isSummary(summary)) return null;
   return v as unknown as RoundDetail;
 }
 

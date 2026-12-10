@@ -315,11 +315,20 @@ function lineChart(spec: ChartSpec, records: readonly RoundRecord[]): HTMLElemen
         cy: p[1].toFixed(1),
         r: '2.5',
         class: line.className,
+        'data-round': String(i),
+      });
+      // A wider invisible circle on top, so a point is easy to roll over.
+      const hit = svgNode('circle', {
+        cx: p[0].toFixed(1),
+        cy: p[1].toFixed(1),
+        r: '8',
+        class: 'history-hit',
+        'data-round': String(i),
       });
       const tip = svgNode('title', {});
       tip.textContent = `round ${String(i + 1)}: ${fixed(line.values[i], spec.digits)}${spec.unit}`;
-      dot.append(tip);
-      svg.append(dot);
+      hit.append(tip);
+      svg.append(dot, hit);
     });
     flush();
   }
@@ -426,8 +435,12 @@ function renderFiltered(
     head.append(th);
   }
   const body = table.createTBody();
-  for (const r of [...records.slice(-shownRounds)].reverse()) {
+  const firstShown = Math.max(0, records.length - shownRounds);
+  for (let index = records.length - 1; index >= firstShown; index--) {
+    const r = records[index];
+    if (r === undefined) continue;
     const row = body.insertRow();
+    row.dataset.round = String(index);
     const acc = accuracyOf(r);
     const a = r.analysis;
     const cells = [
@@ -458,6 +471,18 @@ function renderFiltered(
   }
   wrap.append(table);
   root.append(wrap);
+  // Rolling over a point or a row marks that round in every chart and in the table.
+  const mark = (round: string | null): void => {
+    for (const node of root.querySelectorAll('.hl')) node.classList.remove('hl');
+    if (round === null) return;
+    for (const node of root.querySelectorAll(`[data-round="${round}"]`)) node.classList.add('hl');
+  };
+  root.onmouseover = (e) => {
+    mark((e.target as Element).closest<HTMLElement>('[data-round]')?.dataset.round ?? null);
+  };
+  root.onmouseleave = () => {
+    mark(null);
+  };
   if (records.some((r) => r.analysis === undefined)) {
     root.append(
       el(

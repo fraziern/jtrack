@@ -1,5 +1,52 @@
 import { describe, expect, it } from 'vitest';
-import { sparklinePoints } from './historyView';
+import { chartScale, linePoints, roundLengths, sparklinePoints } from './historyView';
+import type { RoundRecord } from '../game/history';
+
+describe('chartScale / linePoints', () => {
+  const line = (values: (number | null)[]) => ({ label: 'x', className: 'c1', values });
+
+  it('has no scale without a value', () => {
+    expect(chartScale([line([null, null])], true)).toBeNull();
+  });
+
+  it('starts at 0 when asked, and widens a data range otherwise', () => {
+    expect(chartScale([line([3, 5])], true)).toEqual({ lo: 0, hi: 5 });
+    const own = chartScale([line([10, 20])], false);
+    expect(own?.lo).toBeCloseTo(9);
+    expect(own?.hi).toBeCloseTo(21);
+  });
+
+  it('gives a flat line a range around its value', () => {
+    const scale = chartScale([line([4, 4])], false);
+    expect(scale && scale.hi > 4 && scale.lo < 4).toBe(true);
+  });
+
+  it('shares one scale between lines', () => {
+    expect(chartScale([line([1, 2]), line([null, 8])], true)).toEqual({ lo: 0, hi: 8 });
+  });
+
+  it('puts the low value at the bottom, skips missing rounds and keeps their place', () => {
+    const pts = linePoints([0, null, 10], { lo: 0, hi: 10 }, 100, 40, 4);
+    expect(pts[0]).toEqual([4, 36]);
+    expect(pts[1]).toBeNull();
+    expect(pts[2]).toEqual([96, 4]);
+  });
+});
+
+describe('roundLengths', () => {
+  it('lists each planned length once, untimed first', () => {
+    const r = (plannedSec: number): RoundRecord => ({
+      endedAtMs: 1,
+      durationSec: plannedSec,
+      plannedSec,
+      points: 0,
+      hits: 0,
+      throws: 0,
+      bestStreak: 0,
+    });
+    expect(roundLengths([r(60), r(0), r(60), r(30)])).toEqual([0, 30, 60]);
+  });
+});
 
 describe('sparklinePoints', () => {
   it('is empty for no rounds', () => {

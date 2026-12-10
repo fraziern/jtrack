@@ -7,6 +7,37 @@ export const historyVersion = 1;
 /** The most rounds kept; the oldest are dropped. */
 export const maxRecords = 200;
 
+/**
+ * What a round's throws say about consistency and endurance (SPEC 8.2), worked out when the round
+ * ends (`game/roundAnalysis.ts`). Null: too few throws to say. Spreads are in target radii.
+ */
+export interface RoundAnalysis {
+  /** RMS distance of the peaks from their targets' centers: accuracy and consistency together. */
+  spreadTargetRadii: number | null;
+  /** How tightly the peaks cluster about their own means, whatever the targets: consistency alone. */
+  spreadOwnRadii: number | null;
+  /** The height part of `spreadOwnRadii` (SD). */
+  heightSdRadii: number | null;
+  /** The sideways part of `spreadOwnRadii` (SD). */
+  widthSdRadii: number | null;
+  /** Stretches of 2 s or more without a scored throw. */
+  drops: number;
+  dropsPerMin: number | null;
+  /** The most throws in a row without a drop. */
+  longestRun: number;
+  meanRun: number | null;
+  /** Beats per minute, counting only the gaps between throws (drops and pauses left out). */
+  bpm: number | null;
+  /** How steady the beat is: the SD of the gaps as a percent of their mean. */
+  bpmSdPct: number | null;
+  /** The share (0–1) of the time from the first throw to the end that was not a drop. */
+  activeFrac: number | null;
+  /** Accuracy in the last third of the round minus the first third (0–1 scale). */
+  accuracyChange: number | null;
+  /** `spreadOwnRadii` in the last third minus the first third: positive means getting looser. */
+  spreadChange: number | null;
+}
+
 export interface RoundRecord {
   /** When the round ended: `Date.now()`, ms since the epoch. */
   endedAtMs: number;
@@ -20,6 +51,8 @@ export interface RoundRecord {
   bestStreak: number;
   /** Set only for a round played with the metronome (SPEC 5.10): its BPM and the throws scored on tempo, fast and slow. */
   metronome?: { bpm: number; onTempo: number; fast: number; slow: number };
+  /** Rounds saved before SPEC 8.2 have none. */
+  analysis?: RoundAnalysis;
 }
 
 export interface HistoryFile {
@@ -30,6 +63,34 @@ export interface HistoryFile {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+const maybe = (v: unknown): v is number | null =>
+  v === null || (typeof v === 'number' && Number.isFinite(v));
+
+const analysisMaybeKeys = [
+  'spreadTargetRadii',
+  'spreadOwnRadii',
+  'heightSdRadii',
+  'widthSdRadii',
+  'dropsPerMin',
+  'meanRun',
+  'bpm',
+  'bpmSdPct',
+  'activeFrac',
+  'accuracyChange',
+  'spreadChange',
+] as const;
+
+function parseAnalysis(v: unknown): RoundAnalysis | null {
+  if (!isRecord(v) || !count(v.drops) || !count(v.longestRun)) return null;
+  const out: Record<string, number | null> = { drops: v.drops, longestRun: v.longestRun };
+  for (const key of analysisMaybeKeys) {
+    const value = v[key];
+    if (!maybe(value)) return null;
+    out[key] = value;
+  }
+  return out as unknown as RoundAnalysis;
+}
 
 function parseRecord(v: unknown): RoundRecord | null {
   if (!isRecord(v)) return null;
@@ -49,6 +110,8 @@ function parseRecord(v: unknown): RoundRecord | null {
   const m = v.metronome;
   if (isRecord(m) && count(m.bpm) && count(m.onTempo) && count(m.fast) && count(m.slow))
     record.metronome = { bpm: m.bpm, onTempo: m.onTempo, fast: m.fast, slow: m.slow };
+  const analysis = parseAnalysis(v.analysis);
+  if (analysis !== null) record.analysis = analysis;
   return record;
 }
 

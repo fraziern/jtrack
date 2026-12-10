@@ -1,7 +1,12 @@
 import { formatClock } from '../game/drill';
-import { accuracyOf, summarizeHistory, type RoundRecord } from '../game/history';
+import {
+  accuracyOf,
+  summarizeHistory,
+  type RoundAnalysis,
+  type RoundRecord,
+} from '../game/history';
 
-/** How many of the newest rounds the chart and the table show. */
+/** How many of the newest rounds the table shows. */
 export const shownRounds = 30;
 const chart = { widthPx: 320, heightPx: 64, padPx: 4 } as const;
 
@@ -25,8 +30,68 @@ export function sparklinePoints(
   ]);
 }
 
+/** One line of a history chart: a value per round, oldest first; null where the round has none. */
+export interface ChartLine {
+  label: string;
+  values: readonly (number | null)[];
+  /** The line's CSS class (its color). */
+  className: string;
+}
+
+/** The scale shared by a chart's lines. */
+export interface ChartScale {
+  lo: number;
+  hi: number;
+}
+
+/**
+ * The value range of the lines: from 0 when `fromZero` (so heights mean something), else the data's
+ * own range, a little wider. Null without a value. A flat line gets a range around its value.
+ */
+export function chartScale(lines: readonly ChartLine[], fromZero: boolean): ChartScale | null {
+  const all = lines.flatMap((l) => l.values.filter((v): v is number => v !== null));
+  if (all.length === 0) return null;
+  let lo = Math.min(...all);
+  let hi = Math.max(...all);
+  if (fromZero) lo = Math.min(0, lo);
+  if (hi - lo < 1e-9) {
+    hi = lo + 1;
+    if (!fromZero) lo -= 1;
+  } else if (!fromZero) {
+    const pad = (hi - lo) * 0.1;
+    lo -= pad;
+    hi += pad;
+  }
+  return { lo, hi };
+}
+
+/**
+ * The line's values as chart coordinates, one per round (null where it has no value). Rounds are
+ * spread evenly left to right: a round's place is its order, not its date.
+ */
+export function linePoints(
+  values: readonly (number | null)[],
+  scale: ChartScale,
+  widthPx: number = chart.widthPx,
+  heightPx: number = chart.heightPx,
+  padPx: number = chart.padPx,
+): ([number, number] | null)[] {
+  const innerW = widthPx - 2 * padPx;
+  const innerH = heightPx - 2 * padPx;
+  return values.map((v, i) =>
+    v === null
+      ? null
+      : [
+          padPx + (values.length === 1 ? innerW / 2 : (i / (values.length - 1)) * innerW),
+          padPx + innerH * (1 - (v - scale.lo) / (scale.hi - scale.lo)),
+        ],
+  );
+}
+
 const pct = (a: number | null): string => (a === null ? '–' : `${String(Math.round(a * 100))}%`);
 const signed = (n: number): string => `${n >= 0 ? '+' : '−'}${String(Math.round(Math.abs(n)))}`;
+const fixed = (v: number | null | undefined, digits: number): string =>
+  v === null || v === undefined ? '–' : v.toFixed(digits);
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -39,34 +104,285 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function chartSvg(points: readonly [number, number][]): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${String(chart.widthPx)} ${String(chart.heightPx)}`);
-  svg.setAttribute('class', 'history-chart');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Points per round, oldest to newest');
-  const line = document.createElementNS(ns, 'polyline');
-  line.setAttribute('points', points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
-  svg.append(line);
-  for (const [x, y] of points) {
-    const dot = document.createElementNS(ns, 'circle');
-    dot.setAttribute('cx', x.toFixed(1));
-    dot.setAttribute('cy', y.toFixed(1));
-    dot.setAttribute('r', '2.5');
-    svg.append(dot);
-  }
-  return svg;
+const svgNs = 'http://www.w3.org/2000/svg';
+function svgNode<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string>,
+): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(svgNs, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
 }
 
-/** Fills `root` with the history: the totals and trend, a points chart and the newest rounds. */
+/** What a chart plots, from the round's record. */
+interface ChartSpec {
+  title: string;
+  /** What one unit is, shown after the latest value. */
+  unit: string;
+  digits: number;
+  fromZero: boolean;
+  lines: { label: string; className: string; pick: (r: RoundRecord) => number | null }[];
+  /** A line at 0 (for changes). */
+  zeroLine?: boolean;
+  hint: string;
+}
+
+const fromAnalysis =
+  (key: keyof RoundAnalysis, scale = 1) =>
+  (r: RoundRecord): number | null => {
+    const v = r.analysis?.[key];
+    return v === undefined || v === null ? null : v * scale;
+  };
+
+/** The charts, in the order shown. */
+export const chartSpecs: readonly ChartSpec[] = [
+  {
+    title: 'Points',
+    unit: '',
+    digits: 0,
+    fromZero: true,
+    lines: [{ label: 'points', className: 'c1', pick: (r) => r.points }],
+    hint: 'The round’s score. Compare rounds of the same length.',
+  },
+  {
+    title: 'Accuracy',
+    unit: '%',
+    digits: 0,
+    fromZero: true,
+    lines: [{ label: 'hits', className: 'c1', pick: (r) => 100 * (accuracyOf(r) ?? NaN) }],
+    hint: 'Share of scored throws that hit a target.',
+  },
+  {
+    title: 'Spread of peaks',
+    unit: ' radii',
+    digits: 2,
+    fromZero: true,
+    lines: [
+      { label: 'from the target', className: 'c1', pick: fromAnalysis('spreadTargetRadii') },
+      { label: 'about their own center', className: 'c2', pick: fromAnalysis('spreadOwnRadii') },
+    ],
+    hint: 'Lower is better. “From the target” is the typical distance of a peak from its target’s center. “About their own center” ignores the targets: it is how tightly the peaks cluster, wherever they are.',
+  },
+  {
+    title: 'Peak height and width spread',
+    unit: ' radii',
+    digits: 2,
+    fromZero: true,
+    lines: [
+      { label: 'height', className: 'c1', pick: fromAnalysis('heightSdRadii') },
+      { label: 'sideways', className: 'c2', pick: fromAnalysis('widthSdRadii') },
+    ],
+    hint: 'The two parts of the own-center spread. Lower is steadier.',
+  },
+  {
+    title: 'Longest run without a drop',
+    unit: ' throws',
+    digits: 0,
+    fromZero: true,
+    lines: [
+      { label: 'longest', className: 'c1', pick: fromAnalysis('longestRun') },
+      { label: 'average', className: 'c2', pick: fromAnalysis('meanRun') },
+    ],
+    hint: 'Throws in a row before a drop (2 s without a throw).',
+  },
+  {
+    title: 'Drops per minute',
+    unit: ' /min',
+    digits: 1,
+    fromZero: true,
+    lines: [{ label: 'drops', className: 'c1', pick: fromAnalysis('dropsPerMin') }],
+    hint: 'Lower is better.',
+  },
+  {
+    title: 'Time juggling',
+    unit: '%',
+    digits: 0,
+    fromZero: true,
+    lines: [{ label: 'not dropped', className: 'c1', pick: fromAnalysis('activeFrac', 100) }],
+    hint: 'From the first throw to the end, the share not spent in a drop.',
+  },
+  {
+    title: 'Throws',
+    unit: '',
+    digits: 0,
+    fromZero: true,
+    lines: [{ label: 'throws', className: 'c1', pick: (r) => r.throws }],
+    hint: 'Scored throws in the round. Compare rounds of the same length.',
+  },
+  {
+    title: 'Tempo',
+    unit: ' BPM',
+    digits: 0,
+    fromZero: false,
+    lines: [{ label: 'average', className: 'c1', pick: fromAnalysis('bpm') }],
+    hint: 'Throws per minute, counting only the gaps between throws (drops and pauses left out).',
+  },
+  {
+    title: 'Beat steadiness',
+    unit: '%',
+    digits: 0,
+    fromZero: true,
+    lines: [{ label: 'gap variation', className: 'c1', pick: fromAnalysis('bpmSdPct') }],
+    hint: 'How much the gap between throws varies, as a percent of the usual gap. Lower is steadier.',
+  },
+  {
+    title: 'Change from start to end of the round',
+    unit: ' points',
+    digits: 1,
+    fromZero: false,
+    zeroLine: true,
+    lines: [
+      {
+        label: 'accuracy (last third − first)',
+        className: 'c1',
+        pick: fromAnalysis('accuracyChange', 100),
+      },
+    ],
+    hint: 'Accuracy of the last third of the round minus the first third, in percentage points. Below 0 is fading.',
+  },
+  {
+    title: 'Spread change over the round',
+    unit: ' radii',
+    digits: 2,
+    fromZero: false,
+    zeroLine: true,
+    lines: [
+      { label: 'spread (last third − first)', className: 'c1', pick: fromAnalysis('spreadChange') },
+    ],
+    hint: 'Own-center spread of the last third minus the first. Above 0 is getting looser as you tire.',
+  },
+];
+
+function lineChart(spec: ChartSpec, records: readonly RoundRecord[]): HTMLElement {
+  const lines: ChartLine[] = spec.lines.map((l) => ({
+    label: l.label,
+    className: l.className,
+    values: records.map((r) => {
+      const v = l.pick(r);
+      return v === null || Number.isNaN(v) ? null : v;
+    }),
+  }));
+  const box = el('figure', undefined, 'history-figure');
+  const head = el('figcaption');
+  head.append(el('strong', spec.title));
+  head.title = spec.hint;
+  const scale = chartScale(lines, spec.fromZero);
+  box.append(head);
+  if (scale === null) {
+    box.append(el('p', 'No rounds with this yet.', 'muted history-none'));
+    return box;
+  }
+  const svg = svgNode('svg', {
+    viewBox: `0 0 ${String(chart.widthPx)} ${String(chart.heightPx)}`,
+    class: 'history-chart',
+    role: 'img',
+    'aria-label': `${spec.title}, oldest round to newest. ${spec.hint}`,
+  });
+  if (spec.zeroLine === true && scale.lo < 0 && scale.hi > 0) {
+    const y = linePoints([0], { ...scale }, chart.widthPx, chart.heightPx)[0]?.[1] ?? 0;
+    svg.append(
+      svgNode('line', {
+        x1: '0',
+        x2: String(chart.widthPx),
+        y1: y.toFixed(1),
+        y2: y.toFixed(1),
+        class: 'history-zero',
+      }),
+    );
+  }
+  for (const line of lines) {
+    const points = linePoints(line.values, scale);
+    // A run of rounds with values is one polyline; a round without one breaks the line.
+    let run: [number, number][] = [];
+    const flush = (): void => {
+      if (run.length > 1)
+        svg.append(
+          svgNode('polyline', {
+            points: run.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
+            class: line.className,
+          }),
+        );
+      run = [];
+    };
+    points.forEach((p, i) => {
+      if (p === null) {
+        flush();
+        return;
+      }
+      run.push(p);
+      const dot = svgNode('circle', {
+        cx: p[0].toFixed(1),
+        cy: p[1].toFixed(1),
+        r: '2.5',
+        class: line.className,
+      });
+      const tip = svgNode('title', {});
+      tip.textContent = `round ${String(i + 1)}: ${fixed(line.values[i], spec.digits)}${spec.unit}`;
+      dot.append(tip);
+      svg.append(dot);
+    });
+    flush();
+  }
+  box.append(svg);
+  const legend = el('p', undefined, 'history-legend mono');
+  for (const line of lines) {
+    const last = [...line.values].reverse().find((v): v is number => v !== null);
+    const item = el('span', undefined, `history-key ${line.className}`);
+    item.textContent = `${line.label} ${fixed(last, spec.digits)}${spec.unit}`;
+    legend.append(item);
+  }
+  const range = el(
+    'span',
+    `${fixed(scale.lo, spec.digits)}–${fixed(scale.hi, spec.digits)}`,
+    'muted',
+  );
+  legend.append(range);
+  box.append(legend);
+  return box;
+}
+
+const lengthLabel = (plannedSec: number): string =>
+  plannedSec === 0 ? 'Untimed' : formatClock(plannedSec);
+
+/** The round lengths in the history, shortest first (untimed first). */
+export function roundLengths(records: readonly RoundRecord[]): number[] {
+  return [...new Set(records.map((r) => r.plannedSec))].sort((a, b) => a - b);
+}
+
+/** Fills `root` with the history: the totals and trend, a chart for each metric and the newest rounds. */
 export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]): void {
+  renderFiltered(root, records, null);
+}
+
+function renderFiltered(
+  root: HTMLElement,
+  all: readonly RoundRecord[],
+  lengthSec: number | null,
+): void {
   root.replaceChildren();
-  const summary = summarizeHistory(records);
-  if (summary === null) {
+  if (all.length === 0) {
     root.append(el('p', 'No rounds yet. Finish a round and it is saved here.', 'muted'));
     return;
   }
+  const lengths = roundLengths(all);
+  if (lengths.length > 1) {
+    const label = el('label', undefined, 'row history-filter');
+    label.append(el('span', 'Show'));
+    const select = el('select');
+    select.setAttribute('aria-label', 'Which rounds to show');
+    select.append(new Option('All rounds', ''));
+    for (const l of lengths) select.append(new Option(lengthLabel(l), String(l)));
+    select.value = lengthSec === null ? '' : String(lengthSec);
+    select.addEventListener('change', () => {
+      renderFiltered(root, all, select.value === '' ? null : Number(select.value));
+    });
+    label.append(select);
+    root.append(label);
+  }
+  const records = lengthSec === null ? all : all.filter((r) => r.plannedSec === lengthSec);
+  const summary = summarizeHistory(records);
+  if (summary === null) return;
+
   const facts = el('dl', undefined, 'drill-rows mono');
   const add = (label: string, value: string): void => {
     facts.append(el('dt', label), el('dd', value));
@@ -83,18 +399,37 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
   );
   root.append(facts);
 
-  const recent = records.slice(-shownRounds);
-  root.append(chartSvg(sparklinePoints(recent.map((r) => r.points))));
+  const grid = el('div', undefined, 'history-charts');
+  for (const spec of chartSpecs) grid.append(lineChart(spec, records));
+  root.append(grid);
 
+  const wrap = el('div', undefined, 'history-table-wrap');
   const table = el('table', undefined, 'history-table mono');
   const head = table.createTHead().insertRow();
-  for (const h of ['when', 'length', 'points', 'hit', 'streak', 'on tempo']) {
-    head.append(el('th', h));
+  const columns: [string, string][] = [
+    ['when', ''],
+    ['length', ''],
+    ['points', 'Points scored'],
+    ['hit', 'Hits of the scored throws'],
+    ['throws', 'Scored throws'],
+    ['streak', 'Longest streak of hits'],
+    ['run', 'Most throws in a row without a drop'],
+    ['drops/min', 'Drops per minute (2 s without a throw)'],
+    ['BPM', 'Throws per minute, not counting gaps'],
+    ['spread', 'Typical distance of a peak from its target, in target radii'],
+    ['own', 'How tightly the peaks cluster, in target radii, wherever the targets are'],
+    ['on tempo', 'Throws on the metronome’s tempo'],
+  ];
+  for (const [h, hint] of columns) {
+    const th = el('th', h);
+    if (hint !== '') th.title = hint;
+    head.append(th);
   }
   const body = table.createTBody();
-  for (const r of [...recent].reverse()) {
+  for (const r of [...records.slice(-shownRounds)].reverse()) {
     const row = body.insertRow();
     const acc = accuracyOf(r);
+    const a = r.analysis;
     const cells = [
       new Date(r.endedAtMs).toLocaleString(undefined, {
         month: 'short',
@@ -107,7 +442,13 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
         : formatClock(r.plannedSec),
       String(r.points),
       `${String(r.hits)}/${String(r.throws)} ${pct(acc)}`,
+      String(r.throws),
       String(r.bestStreak),
+      a === undefined ? '–' : String(a.longestRun),
+      fixed(a?.dropsPerMin, 1),
+      fixed(a?.bpm, 0),
+      fixed(a?.spreadTargetRadii, 2),
+      fixed(a?.spreadOwnRadii, 2),
       // Only a round played with the metronome has it (SPEC 5.10).
       r.metronome === undefined
         ? '–'
@@ -115,5 +456,15 @@ export function renderHistory(root: HTMLElement, records: readonly RoundRecord[]
     ];
     for (const c of cells) row.insertCell().textContent = c;
   }
-  root.append(table);
+  wrap.append(table);
+  root.append(wrap);
+  if (records.some((r) => r.analysis === undefined)) {
+    root.append(
+      el(
+        'p',
+        'Rounds saved before this version have no spread, drop or tempo numbers (–).',
+        'muted',
+      ),
+    );
+  }
 }

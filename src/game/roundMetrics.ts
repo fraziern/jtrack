@@ -45,17 +45,32 @@ export interface Portion {
   spreadRadii: number | null;
 }
 
-function pooledSpread(throws: readonly RoundThrow[]): number | null {
-  let sumSq = 0;
+/**
+ * The height and sideways spread (SD, target radii) of the throws, each side about its own mean
+ * and the two pooled; null without a side that has 2 throws.
+ */
+export function pooledSpreadParts(
+  throws: readonly RoundThrow[],
+): { upRadii: number; outRadii: number } | null {
+  let upSq = 0;
+  let outSq = 0;
   let freedom = 0;
   for (const side of ['left', 'right'] as const) {
     const own = throws.filter((t) => t.side === side);
     if (own.length < 2) continue;
     const { upRadii, outRadii } = sideSpread(own, side);
-    sumSq += ((upRadii ?? 0) ** 2 + (outRadii ?? 0) ** 2) * (own.length - 1);
+    upSq += (upRadii ?? 0) ** 2 * (own.length - 1);
+    outSq += (outRadii ?? 0) ** 2 * (own.length - 1);
     freedom += own.length - 1;
   }
-  return freedom > 0 ? Math.sqrt(sumSq / freedom) : null;
+  return freedom > 0
+    ? { upRadii: Math.sqrt(upSq / freedom), outRadii: Math.sqrt(outSq / freedom) }
+    : null;
+}
+
+export function pooledSpread(throws: readonly RoundThrow[]): number | null {
+  const parts = pooledSpreadParts(throws);
+  return parts === null ? null : Math.hypot(parts.upRadii, parts.outRadii);
 }
 
 function portion(throws: readonly RoundThrow[]): Portion {
@@ -99,6 +114,8 @@ export interface Tempo {
   maxBpm: number | null;
   /** The rolling tempo; empty when no run has `tempoWindow` gaps. */
   series: TempoPoint[];
+  /** Every counted gap between beats, in seconds (drops, pauses and seeks left out). */
+  gapsSec: number[];
 }
 
 export function tempoOf(throws: readonly RoundThrow[]): Tempo {
@@ -135,10 +152,12 @@ export function tempoOf(throws: readonly RoundThrow[]): Tempo {
   let count = 0;
   let totalSec = 0;
   const series: TempoPoint[] = [];
+  const gapsSec: number[] = [];
   runs.forEach((run, runIndex) => {
     for (const g of run) {
       count++;
       totalSec += g.toSec - g.fromSec;
+      gapsSec.push(g.toSec - g.fromSec);
     }
     for (let i = 0; i + tempoWindow <= run.length; i++) {
       const fromSec = run[i]?.fromSec ?? 0;
@@ -157,6 +176,7 @@ export function tempoOf(throws: readonly RoundThrow[]): Tempo {
     minBpm: bpms.length > 0 ? Math.min(...bpms) : null,
     maxBpm: bpms.length > 0 ? Math.max(...bpms) : null,
     series,
+    gapsSec,
   };
 }
 

@@ -61,6 +61,36 @@ describe('parseHistory / serializeHistory', () => {
     expect(parseHistory(text).map((r) => r.points)).toEqual([1, 2]);
   });
 
+  it('round-trips a round’s analysis, with null where it could not be worked out', () => {
+    const analysis = {
+      spreadTargetRadii: 0.8,
+      spreadOwnRadii: 0.5,
+      heightSdRadii: 0.4,
+      widthSdRadii: 0.3,
+      drops: 2,
+      dropsPerMin: 1.5,
+      longestRun: 30,
+      meanRun: 20,
+      bpm: 150,
+      bpmSdPct: 12,
+      activeFrac: 0.9,
+      accuracyChange: null,
+      spreadChange: -0.1,
+    };
+    const back = parseHistory(serializeHistory([round({ analysis })]));
+    expect(back[0]?.analysis).toEqual(analysis);
+  });
+
+  it('drops a malformed analysis but keeps the round', () => {
+    const text = JSON.stringify({
+      version: historyVersion,
+      records: [{ ...round({ points: 3 }), analysis: { drops: 'many', longestRun: 4 } }],
+    });
+    const back = parseHistory(text);
+    expect(back.map((r) => r.points)).toEqual([3]);
+    expect(back[0]?.analysis).toBeUndefined();
+  });
+
   it('keeps only the newest records', () => {
     const many = Array.from({ length: maxRecords + 5 }, (_, i) => round({ points: i }));
     const back = parseHistory(serializeHistory(many));

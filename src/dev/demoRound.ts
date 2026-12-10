@@ -4,6 +4,7 @@
  * one drop. Not shipped: `main.ts` imports it only under `import.meta.env.DEV`.
  */
 import type { Side } from '../game/hits';
+import type { RoundRecord } from '../game/history';
 import type { RoundThrow } from '../game/roundLog';
 import type { Arc } from '../game/throwArcs';
 import { emptyStats, summarize, type StatsSummary } from '../game/stats';
@@ -122,4 +123,38 @@ export function demoRound(mirrored: boolean): DashboardData {
     frame: { widthPx: 1280, heightPx: 720 },
     stillUrl: null,
   };
+}
+
+/** Dev only (`?demohistory`): 24 made-up rounds, improving with noise, to look at Round history. */
+export function demoHistory(): RoundRecord[] {
+  const day = 86_400_000;
+  return Array.from({ length: 24 }, (_, i) => {
+    const wobble = Math.sin(i * 2.3) * 0.5 + 0.5; // 0..1, repeatable
+    const throws = 90 + i * 3 + Math.round(wobble * 12);
+    const hits = Math.round(throws * (0.55 + i * 0.012 + wobble * 0.05));
+    return {
+      endedAtMs: Date.UTC(2026, 10, 10) + i * day * 1.3,
+      durationSec: 60,
+      plannedSec: i % 5 === 4 ? 120 : 60,
+      points: hits * 8,
+      hits,
+      throws,
+      bestStreak: 6 + Math.round(i * 0.8 + wobble * 4),
+      analysis: {
+        spreadTargetRadii: 1.5 - i * 0.02 + wobble * 0.15,
+        spreadOwnRadii: 0.9 - i * 0.015 + wobble * 0.1,
+        heightSdRadii: 0.7 - i * 0.012 + wobble * 0.08,
+        widthSdRadii: 0.55 - i * 0.01 + wobble * 0.06,
+        drops: Math.max(0, 5 - Math.floor(i / 5)),
+        dropsPerMin: Math.max(0, 5 - i * 0.15 + wobble),
+        longestRun: 15 + i * 2 + Math.round(wobble * 8),
+        meanRun: 10 + i * 1.2,
+        bpm: 150 + i * 0.8 + wobble * 6,
+        bpmSdPct: 14 - i * 0.2 + wobble * 2,
+        activeFrac: Math.min(1, 0.8 + i * 0.007),
+        accuracyChange: i < 3 ? null : -0.12 + i * 0.004 + wobble * 0.04,
+        spreadChange: i < 3 ? null : 0.2 - i * 0.006 + wobble * 0.05,
+      },
+    };
+  });
 }

@@ -57,6 +57,7 @@ import {
 } from './game/practice';
 import { drillLabel, drillLengthsSec, formatClock, parseDrillSec } from './game/drill';
 import { addRecord, type RoundRecord } from './game/history';
+import { analyzeRound } from './game/roundAnalysis';
 import { RoundTimeline, roundThrow, type RoundThrow } from './game/roundLog';
 import { Dashboard } from './ui/dashboard/dashboardView';
 import { captureStill, type Still } from './ui/stillCapture';
@@ -884,6 +885,10 @@ function recordRound(summary: StatsSummary): void {
     hits: summary.hits,
     throws: summary.scored,
     bestStreak: summary.bestStreak,
+    analysis: analyzeRound(
+      roundThrows,
+      Math.max(1, roundEndSec, ...roundThrows.map((t) => t.tSec)),
+    ),
     ...(roundBpm > 0
       ? {
           metronome: {
@@ -1721,6 +1726,14 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('demodash'))
   void import('./dev/demoRound').then(({ demoRound }) => {
     drillSummaryEl.hidden = false; // first: the charts are drawn at their size on screen
     dashboard.show(demoRound(videoCanvas.mirrored));
+  });
+}
+
+// Dev only: ?demohistory shows Round history with made-up rounds (nothing is saved).
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('demohistory')) {
+  void import('./dev/demoRound').then(({ demoHistory }) => {
+    historyDialog.hidden = false;
+    renderHistory(byId('history-body', HTMLElement), demoHistory());
   });
 }
 

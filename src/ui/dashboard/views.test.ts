@@ -49,7 +49,7 @@ describe('offsetCharts', () => {
   const data = {
     throws,
     endSec: 10,
-    tempo: { series: [], averageBpm: null, minBpm: null, maxBpm: null },
+    tempo: { series: [], averageBpm: null, minBpm: null, maxBpm: null, gapsSec: [] },
     sides: ['left', 'right'] as const,
   };
 
